@@ -1,8 +1,11 @@
-import React from "react"
+import React, { useState, useEffect } from "react"
 import { useApp } from "../context/AppContext"
 import { WAAK_CONFIG } from "../config"
+import { api } from "../services/api"
 
 export type PolicyRoute =
+  | "/about-us"
+  | "/about"
   | "/privacy-policy"
   | "/terms-of-service"
   | "/terms-and-conditions"
@@ -19,8 +22,11 @@ interface PolicyViewProps {
 
 export default function PolicyView({ route }: PolicyViewProps) {
   const { navigateTo } = useApp()
+  const [dynamicPage, setDynamicPage] = useState<any>(null)
+  const [loadingPage, setLoadingPage] = useState<boolean>(false)
 
   const policyNavigation = [
+    { path: "/about-us", label: "The Atelier Story" },
     { path: "/privacy-policy", label: "Privacy Policy" },
     { path: "/terms-of-service", label: "Terms of Service" },
     { path: "/shipping-policy", label: "Shipping Policy" },
@@ -28,6 +34,25 @@ export default function PolicyView({ route }: PolicyViewProps) {
     { path: "/care-and-preservation", label: "Care & Preservation" },
     { path: "/contact", label: "Atelier & Contact" },
   ]
+
+  // Check if route matches dynamic CMS page
+  useEffect(() => {
+    let slug = route.replace(/^\//, "").replace(/^pages\//, "")
+    if (slug === "about") slug = "about-us"
+    if (slug === "about-us" || route.startsWith("/pages/")) {
+      setLoadingPage(true)
+      api.cms.getPage(slug)
+        .then((res) => {
+          if (res?.page) setDynamicPage(res.page)
+        })
+        .catch((err) => {
+          console.warn("Failed to load CMS dynamic page:", err)
+        })
+        .finally(() => setLoadingPage(false))
+    } else {
+      setDynamicPage(null)
+    }
+  }, [route])
 
   const renderNotice = (topic: string) => (
     <div
@@ -54,7 +79,56 @@ export default function PolicyView({ route }: PolicyViewProps) {
   )
 
   const renderContent = () => {
+    if (dynamicPage) {
+      return (
+        <article>
+          <div style={{ marginBottom: "24px" }}>
+            <span style={{ fontSize: "11px", letterSpacing: "0.2em", color: "var(--color-gold)", textTransform: "uppercase" }}>
+              Editorial & Atelier Archive
+            </span>
+            <h1 style={{ fontFamily: "var(--font-serif)", fontSize: "36px", color: "var(--color-burgundy)", marginTop: "6px" }}>
+              {dynamicPage.title}
+            </h1>
+            {dynamicPage.excerpt && (
+              <p style={{ fontSize: "14px", fontStyle: "italic", color: "var(--color-charcoal-muted)", marginTop: "8px", lineHeight: "1.6" }}>
+                {dynamicPage.excerpt}
+              </p>
+            )}
+          </div>
+          <div style={{ fontSize: "14px", lineHeight: "1.9", color: "var(--color-charcoal)", whiteSpace: "pre-line" }}>
+            {dynamicPage.content}
+          </div>
+        </article>
+      )
+    }
+
+    if (loadingPage) {
+      return (
+        <div style={{ padding: "40px 0", textAlign: "center", color: "var(--color-charcoal-muted)" }}>
+          Loading atelier document...
+        </div>
+      )
+    }
+
     switch (route) {
+      case "/about-us":
+      case "/about":
+        return (
+          <article>
+            <div style={{ marginBottom: "24px" }}>
+              <span style={{ fontSize: "11px", letterSpacing: "0.2em", color: "var(--color-gold)", textTransform: "uppercase" }}>
+                Heritage & Sovereign Craft
+              </span>
+              <h1 style={{ fontFamily: "var(--font-serif)", fontSize: "36px", color: "var(--color-burgundy)", marginTop: "6px" }}>
+                The Atelier Heritage
+              </h1>
+            </div>
+            <p style={{ fontSize: "14px", lineHeight: "1.8", color: "var(--color-charcoal)", marginBottom: "16px" }}>
+              WAAK is an haute occasionwear atelier rooted in Delhi, dedicated to the modern groom who commands quiet authority.
+              Every garment is handcrafted in limited editions using pure mulberry raw silks, Banarasi brocades, and hand-embroidered zardozi.
+            </p>
+          </article>
+        )
       case "/privacy-policy":
         return (
           <article>

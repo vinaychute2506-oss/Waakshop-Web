@@ -1,28 +1,6 @@
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 import crypto from 'crypto';
 
-// Initialize Cloudinary with environment variables
-const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-const apiKey = process.env.CLOUDINARY_API_KEY;
-const apiSecret = process.env.CLOUDINARY_API_SECRET;
-
-const isConfigured = Boolean(
-  cloudName &&
-  apiKey &&
-  apiSecret &&
-  !cloudName.includes('placeholder') &&
-  !apiKey.includes('placeholder')
-);
-
-if (isConfigured) {
-  cloudinary.config({
-    cloud_name: cloudName,
-    api_key: apiKey,
-    api_secret: apiSecret,
-    secure: true,
-  });
-}
-
 export interface UploadResult {
   secure_url: string;
   public_id: string;
@@ -33,19 +11,45 @@ export interface UploadResult {
 }
 
 export function isCloudinaryConfigured(): boolean {
-  return isConfigured;
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+
+  return Boolean(
+    cloudName &&
+    apiKey &&
+    apiSecret &&
+    !cloudName.includes('placeholder') &&
+    !apiKey.includes('placeholder')
+  );
 }
 
 /**
  * Uploads an image buffer directly to Cloudinary CDN.
- * Falls back gracefully to a simulated CDN URL in local dev / test suites if credentials are unset.
+ * Falls back gracefully to a simulated CDN URL ONLY in local dev / test suites if credentials are unset.
+ * In production mode (NODE_ENV=production), strictly rejects unconfigured uploads.
  */
 export async function uploadImageBuffer(
   buffer: Buffer,
   originalFilename = 'garment.jpg',
   folder = 'waak_occasionwear/products'
 ): Promise<UploadResult> {
-  if (isConfigured) {
+  const configured = isCloudinaryConfigured();
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  // Strict Service-Layer Production Guard: Never permit mock uploads in production
+  if (!configured && isProduction) {
+    throw new Error('Image storage is currently unavailable. Cloudinary must be configured before images can be uploaded.');
+  }
+
+  if (configured) {
+    cloudinary.config({
+      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+      api_key: process.env.CLOUDINARY_API_KEY,
+      api_secret: process.env.CLOUDINARY_API_SECRET,
+      secure: true,
+    });
+
     return new Promise((resolve, reject) => {
       const sanitizedName = originalFilename
         .toLowerCase()
@@ -67,6 +71,19 @@ export async function uploadImageBuffer(
         },
         (error, result: UploadApiResponse | undefined) => {
           if (error || !result) {
+            if (!isProduction) {
+              console.warn(`[Cloudinary Dev Fallback] Live upload failed for "${originalFilename}" (${error?.message || 'unknown'}). Falling back to simulated CDN URL.`);
+              const hash = crypto.createHash('md5').update(buffer).digest('hex').slice(0, 10);
+              const simulatedUrl = `https://res.cloudinary.com/waak-atelier/image/upload/v${Date.now()}/${folder}/garment_${hash}.webp`;
+              return resolve({
+                secure_url: simulatedUrl,
+                public_id: `${folder}/garment_${hash}`,
+                format: 'webp',
+                width: 1200,
+                height: 1500,
+                bytes: buffer.length,
+              });
+            }
             return reject(error || new Error('Cloudinary stream upload failed'));
           }
           resolve({
@@ -84,10 +101,10 @@ export async function uploadImageBuffer(
     });
   }
 
-  // Graceful local test / offline development fallback
+  // Graceful local test / offline development fallback ONLY
   const hash = crypto.createHash('md5').update(buffer).digest('hex').slice(0, 10);
   const simulatedUrl = `https://res.cloudinary.com/waak-atelier/image/upload/v${Date.now()}/${folder}/garment_${hash}.webp`;
-  
+
   return {
     secure_url: simulatedUrl,
     public_id: `${folder}/garment_${hash}`,
@@ -102,7 +119,7 @@ export async function uploadImageBuffer(
  * Removes an image from Cloudinary by public ID.
  */
 export async function deleteCloudinaryImage(publicId: string): Promise<boolean> {
-  if (!isConfigured || !publicId) return true;
+  if (!isCloudinaryConfigured() || !publicId) return true;
   try {
     const res = await cloudinary.uploader.destroy(publicId);
     return res.result === 'ok';
