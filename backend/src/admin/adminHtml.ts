@@ -1222,13 +1222,15 @@ export const adminDashboardHtml = `<!DOCTYPE html>
           '<td><span class="status-badge status-' + o.payment_status + '">' + o.payment_status + '</span></td>' +
           '<td><span class="status-badge status-' + o.fulfillment_status + '">' + o.fulfillment_status + '</span></td>' +
           '<td>' +
-            '<select onchange="updateFulfillment(\\'' + o.id + '\\', this.value)" style="background:var(--bg-input); color:var(--text-ivory); border:1px solid var(--border-gold); padding:4px 6px;">' +
-              '<option value="">Change Status...</option>' +
-              '<option value="processing">Processing</option>' +
-              '<option value="fulfilled">Fulfilled / Shipped</option>' +
-              '<option value="delivered">Delivered</option>' +
-              '<option value="cancelled">Cancelled</option>' +
-            '</select>' +
+            ((o.payment_status === 'captured' && (o.status === 'paid' || o.status === 'processing'))
+              ? '<select onchange="updateFulfillment(\\'' + o.id + '\\', this.value)" style="background:var(--bg-input); color:var(--text-ivory); border:1px solid var(--border-gold); padding:4px 6px;">' +
+                  '<option value="">Update Progress...</option>' +
+                  (o.fulfillment_status === 'not_fulfilled' ? '<option value="processing">Move to Processing</option>' : '') +
+                  (o.fulfillment_status === 'processing' ? '<option value="fulfilled">Mark Fulfilled / Shipped</option>' : '') +
+                  (o.fulfillment_status === 'fulfilled' ? '<option value="delivered">Mark Delivered</option>' : '') +
+                  (o.fulfillment_status === 'delivered' ? '<option value="" disabled>Delivered (Completed)</option>' : '') +
+                '</select>'
+              : '<span style="color:var(--text-muted); font-size:11px; font-style:italic;">Awaiting Payment</span>') +
           '</td>' +
         '</tr>';
       }).join('');
@@ -1237,17 +1239,23 @@ export const adminDashboardHtml = `<!DOCTYPE html>
     async function updateFulfillment(orderId, status) {
       if (!status || !adminToken) return;
       try {
-        const res = await fetch('/admin/orders/' + orderId + '/status', {
+        const res = await fetch('/admin/orders/' + orderId + '/fulfillment', {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer ' + adminToken
           },
-          body: JSON.stringify({ fulfillment_status: status, status: status === 'cancelled' ? 'cancelled' : 'processing' })
+          body: JSON.stringify({ fulfillment_status: status })
         });
-        if (res.ok) loadOrders();
+        const data = await res.json();
+        if (!res.ok) {
+          alert('Fulfillment update rejected: ' + (data.error || 'Server rejected status update'));
+          loadOrders();
+          return;
+        }
+        loadOrders();
       } catch (err) {
-        alert('Failed to update status');
+        alert('Network error while updating fulfillment status');
       }
     }
 

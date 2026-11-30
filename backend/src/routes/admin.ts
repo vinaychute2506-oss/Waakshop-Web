@@ -128,30 +128,160 @@ router.get('/orders', adminAuth, async (_req: Request, res: Response) => {
   }
 });
 
-// PUT /admin/orders/:id/status
-router.put('/orders/:id/status', adminAuth, async (req: Request, res: Response) => {
-  try {
-    const { status, fulfillment_status } = req.body;
-    const result = await pool.query(
-      `UPDATE orders
-       SET status = COALESCE($1, status),
-           fulfillment_status = COALESCE($2, fulfillment_status),
-           updated_at = NOW()
-       WHERE id = $3
-       RETURNING *`,
-      [status, fulfillment_status, req.params.id]
-    );
+// Supported fulfillment statuses (schema default is 'not_fulfilled')
+export const VALID_FULFILLMENT_STATUSES = ['not_fulfilled', 'processing', 'fulfilled', 'delivered'] as const;
+type ValidFulfillmentStatus = typeof VALID_FULFILLMENT_STATUSES[number];
 
-    if (result.rows.length === 0) {
+const VALID_FULFILLMENT_TRANSITIONS: Record<ValidFulfillmentStatus, ValidFulfillmentStatus[]> = {
+  'not_fulfilled': ['processing'],
+  'processing': ['fulfilled'],
+  'fulfilled': ['delivered'],
+  'delivered': [],
+};
+
+// Shared handler securing both canonical (/orders/:id/fulfillment) and legacy (/orders/:id/status) endpoints
+async function handleOrderFulfillmentUpdate(req: Request, res: Response) {
+  const orderId = String(req.params.id);
+
+  // 1. Strict Request-Body Validation
+  if (typeof req.body !== 'object' || req.body === null || Array.isArray(req.body)) {
+    res.status(400).json({ error: 'Request body must be a valid JSON object.' });
+    return;
+  }
+
+  const bodyKeys = Object.keys(req.body);
+  if (bodyKeys.length === 0) {
+    res.status(400).json({ error: 'Empty request body: fulfillment_status is required.' });
+    return;
+  }
+
+  // Reject financial, payment, order status, or any unrecognized fields
+  const disallowedKeys = bodyKeys.filter(k => k !== 'fulfillment_status');
+  if (disallowedKeys.length > 0) {
+    res.status(400).json({
+      error: `Prohibited field(s) detected: ${disallowedKeys.join(', ')}. Financial, payment, and order statuses cannot be modified via administrative fulfillment controls.`
+    });
+    return;
+  }
+
+  const { fulfillment_status } = req.body;
+  if (typeof fulfillment_status !== 'string') {
+    res.status(400).json({ error: 'Field fulfillment_status must be a string.' });
+    return;
+  }
+
+  const trimmedStatus = fulfillment_status.trim();
+
+  // Reject cancellation through fulfillment endpoints
+  if (trimmedStatus === 'cancelled') {
+    res.status(400).json({
+      error: 'Cancellation and refunds cannot be executed through fulfillment controls. A dedicated cancellation workflow is required.'
+    });
+    return;
+  }
+
+  // Allowlist validation
+  if (!VALID_FULFILLMENT_STATUSES.includes(trimmedStatus as ValidFulfillmentStatus)) {
+    res.status(400).json({
+      error: `Unsupported fulfillment status: '${trimmedStatus}'. Supported values are: ${VALID_FULFILLMENT_STATUSES.join(', ')}.`
+    });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Select target order with FOR UPDATE row-level lock
+    const orderRes = await client.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+    if (orderRes.rows.length === 0) {
+      await client.query('ROLLBACK');
       res.status(404).json({ error: 'Order not found' });
       return;
     }
 
-    res.json({ order: result.rows[0] });
-  } catch (error: any) {
-    res.status(500).json({ error: 'Failed to update order status' });
+    const order = orderRes.rows[0];
+
+    // 2. Authoritative Payment Precondition Checks
+    // Supported order statuses representing legitimate captured payments:
+    // 'paid' (standard paid checkout) and 'processing' (historical orders advanced via legacy admin UI)
+    const LEGITIMATE_PAID_STATUSES = ['paid', 'processing'];
+
+    // Reject inconsistent payment records (status in paid statuses but payment_status != 'captured',
+    // or payment_status == 'captured' but status is NOT in legitimate paid statuses)
+    if ((LEGITIMATE_PAID_STATUSES.includes(order.status) && order.payment_status !== 'captured') ||
+        (order.payment_status === 'captured' && !LEGITIMATE_PAID_STATUSES.includes(order.status))) {
+      await client.query('ROLLBACK');
+      res.status(400).json({
+        error: `Inconsistent payment record detected for order ${order.display_id || order.id} (status: '${order.status}', payment_status: '${order.payment_status}'). Administrative fulfillment rejected pending manual financial reconciliation.`
+      });
+      return;
+    }
+
+    // Reject unverified or unpaid orders
+    const isPaid = order.payment_status === 'captured' && LEGITIMATE_PAID_STATUSES.includes(order.status);
+    if (!isPaid) {
+      await client.query('ROLLBACK');
+      res.status(400).json({
+        error: `Cannot fulfill order ${order.display_id || order.id}: Order payment is unverified (status: '${order.status}', payment_status: '${order.payment_status}'). Only verified paid orders can enter fulfillment.`
+      });
+      return;
+    }
+
+    // 3. State Machine Transition Validation
+    const currentStatus = (order.fulfillment_status || 'not_fulfilled') as ValidFulfillmentStatus;
+
+    // Idempotency: repeated identical request succeeds safely without mutation
+    if (currentStatus === trimmedStatus) {
+      await client.query('COMMIT');
+      res.json({
+        order,
+        idempotent: true,
+        message: `Order fulfillment status is already '${currentStatus}'.`
+      });
+      return;
+    }
+
+    const permittedNext = VALID_FULFILLMENT_TRANSITIONS[currentStatus] || [];
+    if (!permittedNext.includes(trimmedStatus as ValidFulfillmentStatus)) {
+      await client.query('ROLLBACK');
+      res.status(422).json({
+        error: `Invalid fulfillment transition: Cannot change fulfillment status from '${currentStatus}' to '${trimmedStatus}'. Permitted next state(s): ${permittedNext.length > 0 ? permittedNext.join(', ') : 'None (Terminal state)'}.`
+      });
+      return;
+    }
+
+    // 4. Perform Atomic Update (fulfillment_status and updated_at ONLY)
+    const updateRes = await client.query(
+      `UPDATE orders
+       SET fulfillment_status = $1,
+           updated_at = NOW()
+       WHERE id = $2
+       RETURNING *`,
+      [trimmedStatus, orderId]
+    );
+
+    await client.query('COMMIT');
+
+    res.json({
+      order: updateRes.rows[0],
+      idempotent: false,
+      message: `Order fulfillment status updated from '${currentStatus}' to '${trimmedStatus}'.`
+    });
+  } catch (err: any) {
+    await client.query('ROLLBACK');
+    console.error('Order fulfillment update error:', err);
+    res.status(500).json({ error: 'Failed to update order fulfillment status' });
+  } finally {
+    client.release();
   }
-});
+}
+
+// Canonical fulfillment endpoint
+router.put('/orders/:id/fulfillment', adminAuth, handleOrderFulfillmentUpdate);
+
+// Secured legacy status endpoint (routes to identical secure fulfillment handler)
+router.put('/orders/:id/status', adminAuth, handleOrderFulfillmentUpdate);
 
 // GET /admin/products
 router.get('/products', adminAuth, async (req: Request, res: Response) => {
