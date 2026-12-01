@@ -3,7 +3,6 @@ import { useApp } from "./context/AppContext"
 import { PRODUCTS, CATEGORIES, OCCASIONS, PRICE_RANGES, Product } from "./data/products"
 import { useScrollReveal } from "./hooks/useScrollReveal"
 import CurtainReveal from "./components/CurtainReveal"
-import AiAssistantSection from "./components/AiAssistantSection"
 import "./Home.css"
 
 export default function Home() {
@@ -118,13 +117,12 @@ export default function Home() {
       { id: "new_arrivals", enabled: true, display_order: 4 },
       { id: "shop_by_occasion", enabled: true, display_order: 5 },
       { id: "collection_catalog", enabled: true, display_order: 6 },
-      { id: "bodhx_assistant", enabled: true, display_order: 7 },
     ]
     const list = Array.isArray(cmsHomepage?.sections) && cmsHomepage.sections.length > 0
       ? [...cmsHomepage.sections]
       : defaultList
     return list
-      .filter((s: any) => s.id !== "curtain_reveal")
+      .filter((s: any) => s.id !== "curtain_reveal" && s.id !== "bodhx_assistant")
       .sort((a: any, b: any) => (a.display_order || 0) - (b.display_order || 0))
   }, [cmsHomepage?.sections])
 
@@ -780,8 +778,6 @@ export default function Home() {
         )}
       </section>
 
-      {/* 4. AI SHOPPING ASSISTANT INTELLIGENCE SECTION */}
-      <AiAssistantSection />
     </div>
   )
 }

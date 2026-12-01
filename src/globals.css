@@ -268,6 +268,225 @@ body.waak-mobile-menu-open #bodhx-widget-root {
   pointer-events: none;
 }
 
+/* ==========================================================================
+   WAAK CONCIERGE — Luxury Styling Overrides for BodhX Live Chat Widget
+   ========================================================================== */
+#bodhx-widget-root {
+  font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif) !important;
+}
+
+#bodhx-widget-bubble {
+  background: #50121A !important;
+  color: #F4EFE6 !important;
+  border: 1px solid rgba(197, 160, 89, 0.55) !important;
+  box-shadow: 0 10px 28px rgba(35, 8, 10, 0.32) !important;
+  border-radius: 9999px !important;
+  width: auto !important;
+  height: 46px !important;
+  padding: 0 18px !important;
+  gap: 8px !important;
+  font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease !important;
+}
+
+#bodhx-widget-bubble:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 32px rgba(35, 8, 10, 0.4) !important;
+}
+
+.waak-concierge-bubble-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #C5A059;
+}
+
+.waak-concierge-bubble-label {
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  #bodhx-widget-bubble {
+    width: 52px !important;
+    height: 52px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+  }
+  .waak-concierge-bubble-label {
+    display: none !important;
+  }
+}
+
+#bodhx-widget-panel {
+  background: #FAF6EE !important;
+  border: 1px solid rgba(197, 160, 89, 0.45) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 18px 48px rgba(35, 8, 10, 0.22) !important;
+  animation: waakConciergeSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes waakConciergeSlideIn {
+  0% { opacity: 0; transform: translateY(10px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+#bodhx-widget-header {
+  background: #50121A !important;
+  border-bottom: 1px solid rgba(197, 160, 89, 0.35) !important;
+  padding: 14px 16px !important;
+}
+
+.waak-concierge-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.waak-concierge-emblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(197, 160, 89, 0.6);
+  background: rgba(197, 160, 89, 0.12);
+  color: #C5A059;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.waak-concierge-title {
+  font-family: var(--font-serif, 'Cinzel', serif) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  color: #F4EFE6 !important;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.waak-concierge-subtitle {
+  font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif) !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  color: rgba(244, 239, 230, 0.8) !important;
+  margin-top: 2px;
+}
+
+#bodhx-widget-close {
+  color: #DFC28D !important;
+}
+
+#bodhx-widget-body {
+  background: #FAF6EE !important;
+  padding: 14px !important;
+}
+
+.waak-concierge-eyebrow {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #7A6258;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+#bodhx-widget-body .bodhx-msg.bot {
+  background: #EFE7D8 !important;
+  border: 1px solid rgba(197, 160, 89, 0.25) !important;
+  color: #2B2625 !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
+#bodhx-widget-body .bodhx-msg.user {
+  background: #50121A !important;
+  color: #FAF6EE !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+}
+
+.waak-concierge-starters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.waak-concierge-starter-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  background: #FAF6EE;
+  border: 1px solid rgba(197, 160, 89, 0.55);
+  border-radius: 8px;
+  color: #50121A;
+  font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.waak-concierge-starter-btn:hover {
+  background: #EFE7D8;
+  border-color: #C5A059;
+}
+
+.waak-concierge-starter-arrow {
+  color: #C5A059;
+  font-size: 13px;
+}
+
+#bodhx-widget-footer {
+  background: #FAF6EE !important;
+  border-top: 1px solid rgba(197, 160, 89, 0.25) !important;
+  padding: 10px 12px !important;
+  gap: 8px !important;
+}
+
+#bodhx-widget-input {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(197, 160, 89, 0.45) !important;
+  border-radius: 8px !important;
+  color: #2B2625 !important;
+  font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif) !important;
+  font-size: 13px !important;
+}
+
+#bodhx-widget-input:focus {
+  outline: none !important;
+  border-color: #50121A !important;
+}
+
+#bodhx-widget-send {
+  background: #50121A !important;
+  color: #C5A059 !important;
+  border-radius: 8px !important;
+  width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1px solid rgba(197, 160, 89, 0.4) !important;
+}
+
+#bodhx-widget-powered {
+  background: #FAF6EE !important;
+  color: #8C766B !important;
+  font-size: 10px !important;
+  padding: 4px 12px 8px !important;
+}
+
 /* Custom Cursor Accent (Desktop only, Fine pointer, Non-touch) */
 @media (hover: hover) and (pointer: fine) {
   .waak-cursor-dot {
