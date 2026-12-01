@@ -274,7 +274,7 @@ VALUES
   'page_privacy_policy',
   'privacy-policy',
   'Privacy Policy',
-  TRUE,
+  FALSE,
   '{
     "heading": "Privacy Policy",
     "effective_date": "January 2026",
