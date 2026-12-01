@@ -6,13 +6,22 @@ export default function AiAssistantSection() {
   const hasToken = Boolean(import.meta.env.VITE_BODHX_WIDGET_TOKEN);
 
   const handleOpenAssistant = () => {
-    // If BodhX widget is loaded on window, trigger its open method if exposed
+    // If BodhX widget exposes a JS API, trigger it
     const win = window as any;
     if (win.bodhx && typeof win.bodhx.open === 'function') {
       win.bodhx.open();
       return;
     }
-    // Otherwise show informative status preview dialog
+    // Otherwise open the official BodhX DOM launcher if mounted
+    const bubble = document.getElementById('bodhx-widget-bubble');
+    const panel = document.getElementById('bodhx-widget-panel');
+    if (bubble) {
+      if (!panel || !panel.classList.contains('open')) {
+        bubble.click();
+      }
+      return;
+    }
+    // Fallback dialog when widget is disabled or unavailable
     setShowStatusModal(true);
   };
 

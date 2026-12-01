@@ -11,7 +11,7 @@ export interface BodhXWidgetProps {
 
 const BODHX_SCRIPT_SRC = 'https://bodhx.ai/embed/widget.js';
 const BODHX_SCRIPT_ID = 'bodhx-ai-widget-script';
-const DEFAULT_API_BASE = 'https://api.bodhx.ai/api1';
+const DEFAULT_API_BASE = 'https://api.bodhx.ai/api';
 
 /**
  * BodhXWidget Component
