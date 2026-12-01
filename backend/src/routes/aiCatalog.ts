@@ -126,7 +126,7 @@ router.get('/catalogue', async (req: Request, res: Response) => {
     const limitIdx = values.length;
 
     const query = `
-      SELECT p.id, p.title, p.subtitle, p.description, p.price, p.compare_at_price, p.original_price,
+      SELECT p.id, p.title, p.subtitle, p.description, p.price, p.original_price,
              p.category, p.occasion, p.fabric, p.colour, p.thumbnail,
              COALESCE(
                json_agg(
@@ -169,7 +169,7 @@ router.get('/products/:id', async (req: Request, res: Response) => {
     }
 
     const query = `
-      SELECT p.id, p.title, p.subtitle, p.description, p.price, p.compare_at_price, p.original_price,
+      SELECT p.id, p.title, p.subtitle, p.description, p.price, p.original_price,
              p.category, p.occasion, p.fabric, p.colour, p.thumbnail,
              COALESCE(
                json_agg(
@@ -209,7 +209,7 @@ router.get('/business-info', async (_req: Request, res: Response) => {
     const [settings, catRes, sizeRes] = await Promise.all([
       getPublishedSettings(),
       pool.query('SELECT name, slug, description FROM categories WHERE is_active = TRUE ORDER BY display_order ASC, name ASC'),
-      pool.query('SELECT label, chest_inches FROM master_sizes WHERE is_active = TRUE ORDER BY display_order ASC, label ASC'),
+      pool.query('SELECT label, size_type FROM sizes WHERE is_active = TRUE ORDER BY display_order ASC, label ASC'),
     ]);
 
     res.json({
