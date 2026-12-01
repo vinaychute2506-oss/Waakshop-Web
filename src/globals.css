@@ -245,6 +245,29 @@ input, select, textarea {
   transform: translateY(-2px);
 }
 
+/* BodhX Chat Widget Dynamic Positioning (avoids sticky Add to Bag bar, drawers, and mobile menu) */
+#bodhx-widget-root {
+  z-index: 950 !important;
+  transition: bottom 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+}
+
+body.waak-sticky-bar-visible #bodhx-widget-root {
+  bottom: 96px !important;
+}
+
+body.waak-sticky-bar-visible #bodhx-widget-panel {
+  max-height: calc(100vh - 180px) !important;
+}
+
+body.waak-sticky-bar-visible .back-to-top-btn {
+  bottom: 164px;
+}
+
+body.waak-mobile-menu-open #bodhx-widget-root {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Custom Cursor Accent (Desktop only, Fine pointer, Non-touch) */
 @media (hover: hover) and (pointer: fine) {
   .waak-cursor-dot {

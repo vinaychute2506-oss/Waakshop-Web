@@ -35,6 +35,14 @@ export default function Navbar() {
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [])
 
+  // Hide floating chat bubble while mobile navigation drawer is open
+  useEffect(() => {
+    document.body.classList.toggle("waak-mobile-menu-open", mobileMenuOpen)
+    return () => {
+      document.body.classList.remove("waak-mobile-menu-open")
+    }
+  }, [mobileMenuOpen])
+
   const handleCategoryNav = (cat: string) => {
     setActiveCategory(cat)
     if (currentRoute !== "/") {

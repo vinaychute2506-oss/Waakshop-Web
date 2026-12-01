@@ -147,6 +147,14 @@ export default function ProductDetail() {
     return () => observer.disconnect()
   }, [product?.id])
 
+  // Sync sticky bar visibility to body for BodhX bubble & Back-to-Top clearance
+  useEffect(() => {
+    document.body.classList.toggle("waak-sticky-bar-visible", showStickyBar)
+    return () => {
+      document.body.classList.remove("waak-sticky-bar-visible")
+    }
+  }, [showStickyBar])
+
   // Lightbox keyboard controls (Escape to close, Left/Right arrows to cycle)
   useEffect(() => {
     if (!isLightboxOpen) return
