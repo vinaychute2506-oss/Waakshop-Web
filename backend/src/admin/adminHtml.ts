@@ -4,6 +4,9 @@ export const adminDashboardHtml = `<!DOCTYPE html>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>WAAK Atelier — Merchant & Commerce Portal</title>
+  <script>
+    window.FALLBACK_THUMB = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='75' viewBox='0 0 60 75' fill='%232a080d'><rect width='60' height='75' fill='%232a080d' stroke='%23c5a265' stroke-width='1'/><text x='50%' y='44%' dominant-baseline='middle' text-anchor='middle' fill='%23dfc28d' font-family='serif' font-size='9' font-weight='600' letter-spacing='1'>WAAK</text><text x='50%' y='60%' dominant-baseline='middle' text-anchor='middle' fill='%23bfa79f' font-family='sans-serif' font-size='6' letter-spacing='0.5'>ATELIER</text></svg>";
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -1201,7 +1204,7 @@ export const adminDashboardHtml = `<!DOCTYPE html>
                 <div style="margin-bottom:16px;">
                   <label class="form-label">Backdrop Preview</label>
                   <div style="position:relative; width:100%; height:160px; background:#120507; border:1px solid var(--border-gold); border-radius:2px; overflow:hidden;">
-                    <img id="cms-hero-thumb-preview" src="/assets/campaign-hero-palace.jpg" style="width:100%; height:100%; object-fit:cover;" onerror="this.src=FALLBACK_THUMB;" />
+                    <img id="cms-hero-thumb-preview" src="/assets/campaign-hero-palace.jpg" style="width:100%; height:100%; object-fit:cover;" onerror="this.onerror=null; if(window.FALLBACK_THUMB) this.src=window.FALLBACK_THUMB;" />
                     <div id="cms-hero-thumb-overlay" style="position:absolute; inset:0; background:rgba(0,0,0,0.65); display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:16px;">
                       <span id="cms-hero-preview-eyebrow" style="font-size:9px; letter-spacing:0.2em; color:var(--accent-gold); text-transform:uppercase;">WAAK ATELIER</span>
                       <span id="cms-hero-preview-heading" style="font-family:'Cinzel',serif; font-size:16px; color:#fff; margin:4px 0;">Imperial Heritage</span>
@@ -1493,7 +1496,7 @@ export const adminDashboardHtml = `<!DOCTYPE html>
 
                 <label class="form-label">Social Share Card Preview</label>
                 <div style="background:#120507; border:1px solid var(--border-gold); border-radius:4px; overflow:hidden;">
-                  <img id="seo-preview-og-img" src="/assets/campaign-hero-palace.jpg" style="width:100%; height:140px; object-fit:cover;" onerror="this.src=FALLBACK_THUMB;" />
+                  <img id="seo-preview-og-img" src="/assets/campaign-hero-palace.jpg" style="width:100%; height:140px; object-fit:cover;" onerror="this.onerror=null; if(window.FALLBACK_THUMB) this.src=window.FALLBACK_THUMB;" />
                   <div style="padding:10px 14px;">
                     <div style="font-size:10px; color:var(--accent-gold); text-transform:uppercase;">WAAKSHOP.COM</div>
                     <div style="font-size:13px; font-weight:600; color:#fff;" id="seo-preview-og-title">Imperial Heritage, Reimagined</div>
@@ -2026,7 +2029,7 @@ export const adminDashboardHtml = `<!DOCTYPE html>
     let stagedZipFile = null;
     let uploadedImageRefs = [];
     let currentPreviewData = null;
-    const FALLBACK_THUMB = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='75' viewBox='0 0 60 75' fill='%232a080d'><rect width='60' height='75' fill='%232a080d' stroke='%23c5a265' stroke-width='1'/><text x='50%' y='44%' dominant-baseline='middle' text-anchor='middle' fill='%23dfc28d' font-family='serif' font-size='9' font-weight='600' letter-spacing='1'>WAAK</text><text x='50%' y='60%' dominant-baseline='middle' text-anchor='middle' fill='%23bfa79f' font-family='sans-serif' font-size='6' letter-spacing='0.5'>ATELIER</text></svg>";
+    const FALLBACK_THUMB = window.FALLBACK_THUMB;
 
     // Tab Switching
     function switchTab(tab) {

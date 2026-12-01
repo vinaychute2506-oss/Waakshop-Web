@@ -38,13 +38,14 @@ app.use((_req, res, next) => {
 
 // Serve Public Assets (Images, category covers, logos)
 const publicAssetsPath = path.resolve(__dirname, '../../public/assets');
+const bundledBackendAssets = path.resolve(__dirname, 'assets');
+const localAssets = path.resolve(process.cwd(), 'public/assets');
 if (fs.existsSync(publicAssetsPath)) {
   app.use('/assets', express.static(publicAssetsPath));
-} else {
-  const localAssets = path.resolve(process.cwd(), 'public/assets');
-  if (fs.existsSync(localAssets)) {
-    app.use('/assets', express.static(localAssets));
-  }
+} else if (fs.existsSync(bundledBackendAssets)) {
+  app.use('/assets', express.static(bundledBackendAssets));
+} else if (fs.existsSync(localAssets)) {
+  app.use('/assets', express.static(localAssets));
 }
 
 // CORS Configuration with Environment-Specific Origins
