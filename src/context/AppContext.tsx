@@ -151,8 +151,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [activeCategory, setActiveCategory] = useState<string>("All")
   
-  // Dynamic catalog state
-  const [products, setProducts] = useState<Product[]>(PRODUCTS)
+  // Dynamic catalog state — authoritative from backend API (never pre-populated with demo fixtures)
+  const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<CategoryItem[]>(() => {
     return CATEGORIES.map((c) => ({
       id: c.id,
@@ -242,8 +242,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
             let originalPrice: number | undefined = undefined
             if (bp.compare_at_price && Number(bp.compare_at_price) > price) {
               originalPrice = Number(bp.compare_at_price)
-            } else if (staticMatch?.originalPrice && staticMatch.originalPrice > price) {
-              originalPrice = staticMatch.originalPrice
             }
 
             return {
@@ -275,8 +273,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Live backend response is authoritative: Never merge local demo fixtures into live purchasable catalogue
         setProducts(mappedBackendProducts)
       } else {
-        // Fallback to static catalog definition if backend returned empty list or during offline development
-        setProducts(PRODUCTS.filter((sp) => sp.isPublished !== false && sp.id !== "waak-new-test"))
+        setProducts([])
+        setCatalogError("The Atelier catalogue is currently being updated. Please check back shortly.")
       }
 
       // Fetch dynamic categories (Gate 5.3)
@@ -308,9 +306,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         console.warn("Sizes API unavailable, using standard size matrix:", err)
       }
     } catch (err: any) {
-      console.warn("Could not fetch dynamic catalog from backend API. Using cached luxury catalog:", err.message)
-      setCatalogError("Unable to establish real-time link with Atelier catalog. Displaying cached seasonal preview.")
-      setProducts(PRODUCTS.filter((sp) => sp.isPublished !== false && sp.id !== "waak-new-test"))
+      console.warn("Could not fetch dynamic catalog from backend API:", err.message)
+      setCatalogError("Unable to connect to the Atelier catalogue right now. Please refresh or try again shortly.")
+      setProducts([])
     } finally {
       setCatalogLoading(false)
     }
@@ -337,9 +335,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [wishlist, setWishlist] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem("waak_wishlist")
-      return saved ? JSON.parse(saved) : ["waak-01"]
+      return saved ? JSON.parse(saved) : []
     } catch {
-      return ["waak-01"]
+      return []
     }
   })
 
@@ -447,7 +445,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0)
   const wishlistCount = wishlist.length
-  const selectedProduct = findProduct(selectedProductId || "waak-01") || products[0]
+  const selectedProduct = selectedProductId ? findProduct(selectedProductId) : products[0]
 
   return (
     <AppContext.Provider

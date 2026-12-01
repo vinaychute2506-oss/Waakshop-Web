@@ -48,6 +48,30 @@ export interface MediaAssetRecord {
 // 1. Public Storefront Services (Read-Only Published Content)
 // -----------------------------------------------------------------------------
 
+function sanitizeMojibake<T>(input: T): T {
+  if (typeof input === 'string') {
+    return input
+      .replace(/â†’/g, '→')
+      .replace(/â€”/g, '—')
+      .replace(/â€“/g, '–')
+      .replace(/Â©/g, '©')
+      .replace(/â€™/g, '’')
+      .replace(/â€œ/g, '“')
+      .replace(/â€/g, '”') as unknown as T;
+  }
+  if (Array.isArray(input)) {
+    return input.map((item) => sanitizeMojibake(item)) as unknown as T;
+  }
+  if (input && typeof input === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(input)) {
+      out[k] = sanitizeMojibake(v);
+    }
+    return out as T;
+  }
+  return input;
+}
+
 export async function getPublishedHomepage(): Promise<any> {
   const sectionsRes = await pool.query(
     `SELECT id, section_type, published_data FROM cms_sections 
@@ -56,7 +80,7 @@ export async function getPublishedHomepage(): Promise<any> {
 
   const sectionsMap = new Map<string, any>();
   for (const row of sectionsRes.rows) {
-    sectionsMap.set(row.id, row.published_data);
+    sectionsMap.set(row.id, sanitizeMojibake(row.published_data));
   }
 
   return {
@@ -112,7 +136,7 @@ export async function getPublishedSettings(): Promise<any> {
       copyright_text: '© 2026 WAAK Occasionwear. All Rights Reserved.',
     };
   }
-  return res.rows[0].published_data;
+  return sanitizeMojibake(res.rows[0].published_data);
 }
 
 export async function getPublishedPageBySlug(slug: string): Promise<any | null> {
@@ -149,7 +173,7 @@ export async function getDraftPreviewPayload(): Promise<any> {
 
   const sectionsMap = new Map<string, any>();
   for (const s of sectionsRes.rows) {
-    sectionsMap.set(s.id, s.draft_data);
+    sectionsMap.set(s.id, sanitizeMojibake(s.draft_data));
   }
 
   return {

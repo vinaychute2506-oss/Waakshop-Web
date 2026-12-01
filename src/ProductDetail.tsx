@@ -12,6 +12,7 @@ export default function ProductDetail() {
     findProduct,
     products,
     categories,
+    catalogLoading,
     addToCart,
     wishlist,
     toggleWishlist,
@@ -19,7 +20,7 @@ export default function ProductDetail() {
     setIsCheckoutOpen,
     setActiveCategory,
   } = useApp()
-  const product: Product | undefined = selectedProduct || (selectedProductId ? findProduct(selectedProductId) : products[0])
+  const product: Product | undefined = selectedProductId ? findProduct(selectedProductId) : (selectedProduct || products[0])
 
   // Media & Gallery State
   const [activeImage, setActiveImage] = useState<string>(product ? product.image : "")
@@ -193,54 +194,20 @@ export default function ProductDetail() {
     setImageErrorMap((prev) => ({ ...prev, [url]: true }))
   }
 
-  // Graceful Missing Silhouette View
-  if (!product) {
-    return (
-      <div style={{ textAlign: "center", padding: "120px 24px", minHeight: "60vh", backgroundColor: "var(--color-cream-light, #fbf8f2)" }}>
-        <span style={{ fontSize: "11px", letterSpacing: "0.2em", textTransform: "uppercase", color: "var(--color-gold, #C5A265)", fontWeight: 600 }}>
-          WAAK Atelier Archive
-        </span>
-        <h2 style={{ fontFamily: "var(--font-serif, 'Cinzel', serif)", fontSize: "32px", color: "var(--color-burgundy, #5A121A)", margin: "16px 0" }}>
-          Silhouette Not Found
-        </h2>
-        <p style={{ color: "var(--color-muted, #7A6258)", maxWidth: "480px", margin: "0 auto 24px", fontSize: "14px" }}>
-          The garment reference you requested is not present in our current seasonal showcase.
-        </p>
-        <button
-          onClick={() => navigateTo("/")}
-          style={{
-            backgroundColor: "var(--color-burgundy, #5A121A)",
-            color: "#fff",
-            padding: "12px 28px",
-            border: "none",
-            borderRadius: "2px",
-            fontSize: "12px",
-            letterSpacing: "0.12em",
-            textTransform: "uppercase",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          Return to Collection
-        </button>
-      </div>
-    )
-  }
-
   // Derive available sizes & stock status
   const effectiveSizes = backendVariants
     ? backendVariants.map((v) => v.size)
-    : (product.availableSizes || ["36", "38", "40", "42", "44"])
+    : (product?.availableSizes || ["36", "38", "40", "42", "44"])
 
   const selectedVariant = backendVariants?.find((v) => v.size === selectedSize)
   const isSelectedOutOfStock = selectedVariant ? selectedVariant.stock_quantity <= 0 : false
 
   // Real Calculated Discount
-  const hasDiscount = Boolean(product.originalPrice && product.originalPrice > product.price)
-  const discountPercent = hasDiscount
+  const hasDiscount = Boolean(product && product.originalPrice && product.originalPrice > product.price)
+  const discountPercent = hasDiscount && product
     ? Math.round((((product.originalPrice! - product.price) / product.originalPrice!) * 100))
     : 0
-  const savingsAmount = hasDiscount ? product.originalPrice! - product.price : 0
+  const savingsAmount = hasDiscount && product ? product.originalPrice! - product.price : 0
 
   // Task 2: "You May Also Like" (4-Tier Priority Recommendation Engine)
   // Priority 1: Same Category -> Priority 2: Same Occasion -> Priority 3: Bestsellers -> Priority 4: Remaining Published Catalogue
@@ -397,6 +364,52 @@ export default function ProductDetail() {
       }
     })
   }, [products, categories])
+
+  if (catalogLoading && !product) {
+    return (
+      <div style={{ textAlign: "center", padding: "120px 24px", minHeight: "60vh", backgroundColor: "var(--color-cream-light, #fbf8f2)" }}>
+        <span style={{ fontSize: "11px", letterSpacing: "0.2em", textTransform: "uppercase", color: "var(--color-gold, #C5A265)", fontWeight: 600 }}>
+          WAAK Atelier Archive
+        </span>
+        <p style={{ color: "var(--color-muted, #7A6258)", marginTop: "16px", fontSize: "14px" }}>
+          Loading garment details...
+        </p>
+      </div>
+    )
+  }
+
+  if (!product) {
+    return (
+      <div style={{ textAlign: "center", padding: "120px 24px", minHeight: "60vh", backgroundColor: "var(--color-cream-light, #fbf8f2)" }}>
+        <span style={{ fontSize: "11px", letterSpacing: "0.2em", textTransform: "uppercase", color: "var(--color-gold, #C5A265)", fontWeight: 600 }}>
+          WAAK Atelier Archive
+        </span>
+        <h2 style={{ fontFamily: "var(--font-serif, 'Cinzel', serif)", fontSize: "32px", color: "var(--color-burgundy, #5A121A)", margin: "16px 0" }}>
+          Silhouette Not Found
+        </h2>
+        <p style={{ color: "var(--color-muted, #7A6258)", maxWidth: "480px", margin: "0 auto 24px", fontSize: "14px" }}>
+          The garment reference you requested is not present in our current seasonal showcase.
+        </p>
+        <button
+          onClick={() => navigateTo("/")}
+          style={{
+            backgroundColor: "var(--color-burgundy, #5A121A)",
+            color: "#fff",
+            padding: "12px 28px",
+            border: "none",
+            borderRadius: "2px",
+            fontSize: "12px",
+            letterSpacing: "0.12em",
+            textTransform: "uppercase",
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          Return to Collection
+        </button>
+      </div>
+    )
+  }
 
   const handleCategorySelect = (categoryName: string) => {
     setActiveCategory(categoryName)
@@ -873,19 +886,19 @@ export default function ProductDetail() {
             <div className="pdp-trust-item">
               <span className="pdp-trust-icon" aria-hidden="true">✦</span>
               <div className="pdp-trust-text">
-                <strong>Atelier Craftsmanship:</strong> Handcrafted artisanal finishes. Live PostgreSQL inventory verified in real time.
+                <strong>Atelier Craftsmanship:</strong> Handcrafted artisanal finishes in limited atelier editions.
               </div>
             </div>
             <div className="pdp-trust-item">
               <span className="pdp-trust-icon" aria-hidden="true">🚚</span>
               <div className="pdp-trust-text">
-                <strong>Tracked Dispatch:</strong> Dispatched via domestic courier.{' '}
+                <strong>Tracked Dispatch:</strong> Dispatched via insured domestic courier.{' '}
                 <button
                   type="button"
                   onClick={() => navigateTo("/shipping-policy")}
                   className="pdp-trust-policy-link"
                 >
-                  View Shipping Policy (Draft)
+                  Shipping Guidance
                 </button>
               </div>
             </div>
@@ -898,14 +911,14 @@ export default function ProductDetail() {
                   onClick={() => navigateTo("/returns-and-exchanges")}
                   className="pdp-trust-policy-link"
                 >
-                  View Exchange Policy (Draft)
+                  Exchange Guidance
                 </button>
               </div>
             </div>
             <div className="pdp-trust-item">
               <span className="pdp-trust-icon" aria-hidden="true">🔒</span>
               <div className="pdp-trust-text">
-                <strong>Secure Checkout:</strong> Processed via Razorpay staging sandbox.{' '}
+                <strong>Atelier Assistance:</strong> Dedicated concierge support for every commission.{' '}
                 <button
                   type="button"
                   onClick={() => navigateTo("/contact")}
@@ -946,7 +959,7 @@ export default function ProductDetail() {
                     setPinCheckResult({ status: 'idle', message: '' })
                   }
                 }}
-                placeholder="Enter 6-digit PIN (e.g. 110001)"
+                placeholder="Enter 6-digit PIN"
                 className={`pdp-pin-input ${pinCheckResult.status === 'invalid' ? 'error' : ''}`}
                 aria-label="Enter 6-digit Indian PIN code"
               />

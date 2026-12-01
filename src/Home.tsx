@@ -130,6 +130,12 @@ export default function Home() {
 
   const isCurtainEnabled = cmsHomepage?.sections?.find((s: any) => s.id === "curtain_reveal")?.enabled !== false
 
+  useEffect(() => {
+    if (!isCurtainEnabled) {
+      setHeroRevealed(true)
+    }
+  }, [isCurtainEnabled])
+
   return (
     <div className="waak-home">
       {/* 0. CINEMATIC VELVET CURTAIN REVEAL OVERLAY */}
@@ -363,7 +369,7 @@ export default function Home() {
                   </div>
                   <div className="new-arrival-info">
                     <h3 className="new-arrival-title">{prod.name}</h3>
-                    <p className="new-arrival-price">Rs. {prod.price.toLocaleString("en-IN")}</p>
+                    <p className="new-arrival-price">₹{prod.price.toLocaleString("en-IN")}</p>
                   </div>
                 </div>
               )

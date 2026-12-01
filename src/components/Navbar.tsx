@@ -6,7 +6,12 @@ export default function Navbar() {
   const { navigateTo, currentRoute, cartCount, wishlistCount, setIsCartOpen, setIsWishlistOpen, setActiveCategory, categories, cmsSettings } = useApp()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [collectionsMenuOpen, setCollectionsMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
+
+  const navCategories = (categories || []).filter((c) => c.name.toLowerCase() !== "all")
+  const primaryCategories = navCategories.length > 3 ? navCategories.slice(0, 2) : navCategories
+  const overflowCategories = navCategories.length > 3 ? navCategories.slice(2) : []
 
   // Track header scroll state for sticky elevation
   useEffect(() => {
@@ -22,6 +27,7 @@ export default function Navbar() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setAccountMenuOpen(false)
+        setCollectionsMenuOpen(false)
         setMobileMenuOpen(false)
       }
     }
@@ -77,15 +83,48 @@ export default function Navbar() {
             </button>
 
             <nav className="navbar-desktop-nav" aria-label="Main Navigation">
-              {categories && categories.filter((c) => c.name.toLowerCase() !== "all").map((cat) => (
+              {primaryCategories.map((cat) => (
                 <button
                   key={cat.id || cat.slug || cat.name}
-                  onClick={() => handleCategoryNav(cat.name)}
+                  onClick={() => {
+                    setCollectionsMenuOpen(false)
+                    handleCategoryNav(cat.name)
+                  }}
                   className="navbar-link"
                 >
                   {cat.name}
                 </button>
               ))}
+              {overflowCategories.length > 0 && (
+                <div style={{ position: "relative" }}>
+                  <button
+                    type="button"
+                    onClick={() => setCollectionsMenuOpen((prev) => !prev)}
+                    aria-expanded={collectionsMenuOpen}
+                    aria-haspopup="menu"
+                    className="navbar-link navbar-more-btn"
+                  >
+                    Collections ▾
+                  </button>
+                  {collectionsMenuOpen && (
+                    <div className="navbar-collections-dropdown" role="menu">
+                      {overflowCategories.map((cat) => (
+                        <button
+                          key={cat.id || cat.slug || cat.name}
+                          role="menuitem"
+                          onClick={() => {
+                            setCollectionsMenuOpen(false)
+                            handleCategoryNav(cat.name)
+                          }}
+                          className="navbar-dropdown-item"
+                        >
+                          {cat.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </nav>
           </div>
 
