@@ -9,6 +9,7 @@ const loginAttempts = new Map<string, RateLimitRecord>();
 const registerAttempts = new Map<string, RateLimitRecord>();
 const newsletterAttempts = new Map<string, RateLimitRecord>();
 const shippingAttempts = new Map<string, RateLimitRecord>();
+const uploadAttempts = new Map<string, RateLimitRecord>();
 
 function cleanExpiredRecords(map: Map<string, RateLimitRecord>) {
   const now = Date.now();
@@ -25,6 +26,7 @@ setInterval(() => {
   cleanExpiredRecords(registerAttempts);
   cleanExpiredRecords(newsletterAttempts);
   cleanExpiredRecords(shippingAttempts);
+  cleanExpiredRecords(uploadAttempts);
 }, 5 * 60 * 1000);
 
 export function loginRateLimiter(req: Request, res: Response, next: NextFunction): void {
@@ -130,9 +132,39 @@ export function shippingRateLimiter(req: Request, res: Response, next: NextFunct
   next();
 }
 
+export function uploadRateLimiter(req: Request, res: Response, next: NextFunction): void {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const adminId = (req as any).admin?.id || 'admin';
+  const key = `${ip}_${adminId}`;
+  const now = Date.now();
+  const windowMs = 5 * 60 * 1000; // 5 minutes window
+  const maxAttempts = 5; // Max 5 upload batches per 5 minutes per admin/IP
+
+  const record = uploadAttempts.get(key);
+
+  if (!record || now > record.resetTime) {
+    uploadAttempts.set(key, { count: 1, resetTime: now + windowMs });
+    next();
+    return;
+  }
+
+  if (record.count >= maxAttempts) {
+    const retryAfterSec = Math.ceil((record.resetTime - now) / 1000);
+    res.set('Retry-After', String(retryAfterSec));
+    res.status(429).json({
+      error: `Upload rate limit exceeded. Please wait ${Math.ceil(retryAfterSec / 60)} minute(s) before uploading additional images.`,
+    });
+    return;
+  }
+
+  record.count += 1;
+  next();
+}
+
 export function resetRateLimits(): void {
   loginAttempts.clear();
   registerAttempts.clear();
   newsletterAttempts.clear();
   shippingAttempts.clear();
+  uploadAttempts.clear();
 }

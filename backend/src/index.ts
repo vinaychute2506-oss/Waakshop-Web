@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import path from 'path';
+import fs from 'fs';
 import { config } from './config';
 import { initDatabase, pool } from './db';
 
@@ -12,6 +14,10 @@ import orderRoutes from './routes/orders';
 import wishlistRoutes from './routes/wishlist';
 import newsletterRoutes from './routes/newsletter';
 import shippingRoutes from './routes/shipping';
+import categoryRoutes from './routes/categories';
+import sizeRoutes from './routes/sizes';
+import bulkRoutes from './routes/bulk';
+import { storeCmsRouter, adminCmsRouter } from './routes/cms';
 import adminRoutes from './routes/admin';
 import { adminDashboardHtml } from './admin/adminHtml';
 import { resetRateLimits } from './middleware/rateLimiter';
@@ -29,6 +35,17 @@ app.use((_req, res, next) => {
   }
   next();
 });
+
+// Serve Public Assets (Images, category covers, logos)
+const publicAssetsPath = path.resolve(__dirname, '../../public/assets');
+if (fs.existsSync(publicAssetsPath)) {
+  app.use('/assets', express.static(publicAssetsPath));
+} else {
+  const localAssets = path.resolve(process.cwd(), 'public/assets');
+  if (fs.existsSync(localAssets)) {
+    app.use('/assets', express.static(localAssets));
+  }
+}
 
 // CORS Configuration with Environment-Specific Origins
 app.use(
@@ -137,6 +154,14 @@ app.get('/health', async (_req, res) => {
 });
 
 // Admin Dashboard UI (Luxury atelier operations console)
+const adminAssetsDist = path.resolve(__dirname, 'admin/assets');
+const adminAssetsSrc = path.resolve(process.cwd(), 'src/admin/assets');
+if (fs.existsSync(adminAssetsDist)) {
+  app.use('/admin/assets', express.static(adminAssetsDist));
+} else if (fs.existsSync(adminAssetsSrc)) {
+  app.use('/admin/assets', express.static(adminAssetsSrc));
+}
+
 app.get('/admin', (_req, res) => {
   res.setHeader('Content-Type', 'text/html');
   res.send(adminDashboardHtml);
@@ -160,6 +185,16 @@ app.use('/store/wishlist', wishlistRoutes);
 app.use('/store/newsletter', newsletterRoutes);
 app.use('/store/shipping', shippingRoutes);
 app.use('/api/shipping', shippingRoutes);
+app.use('/store/categories', categoryRoutes);
+app.use('/api/categories', categoryRoutes);
+app.use('/store/sizes', sizeRoutes);
+app.use('/api/sizes', sizeRoutes);
+app.use('/admin/bulk', bulkRoutes);
+app.use('/api/admin/bulk', bulkRoutes);
+app.use('/store/cms', storeCmsRouter);
+app.use('/api/store/cms', storeCmsRouter);
+app.use('/admin/cms', adminCmsRouter);
+app.use('/api/admin/cms', adminCmsRouter);
 app.use('/admin', adminRoutes);
 app.use('/api/admin', adminRoutes);
 

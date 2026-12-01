@@ -6,6 +6,23 @@ export interface ProductVariant {
   sku?: string
 }
 
+export interface CategoryItem {
+  id: string
+  name: string
+  slug?: string
+  description?: string
+  image: string
+  count?: number
+}
+
+export interface SizeItem {
+  id: string
+  label: string
+  size_type?: 'numeric' | 'alphabetic' | 'custom'
+  display_order?: number
+  is_active?: boolean
+}
+
 export interface Product {
   id: string
   slug: string
@@ -14,12 +31,13 @@ export interface Product {
   subtitle?: string
   price: number
   originalPrice?: number
-  category: "Kurta Sets" | "Indian Wear" | "Suits & Blazers" | "Indo Western & Jodhpuri" | "Waistcoats"
+  category: string
   subcategory: string
-  occasion: "Wedding" | "Reception" | "Festive" | "Mehendi / Haldi" | "Formal" | "Cocktail"
+  occasion: string
   isNewArrival?: boolean
   isBestSeller?: boolean
   isSale?: boolean
+  isPublished?: boolean
   image: string
   gallery: string[]
   description: string

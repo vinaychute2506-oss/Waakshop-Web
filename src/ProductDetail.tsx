@@ -1,13 +1,26 @@
-import React, { useState, useEffect, useRef, useCallback } from "react"
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { useApp } from "./context/AppContext"
-import { Product } from "./data/products"
+import { Product, CATEGORIES } from "./data/products"
 import { api } from "./services/api"
 import WhatsAppInquiryButton from "./components/WhatsAppInquiryButton"
 import ProductReviews from "./components/ProductReviews"
 
 export default function ProductDetail() {
-  const { selectedProduct, selectedProductId, findProduct, products, addToCart, wishlist, toggleWishlist, navigateTo, setIsCheckoutOpen } = useApp()
-  const product: Product | undefined = selectedProduct || (selectedProductId ? findProduct(selectedProductId) : products[0])
+  const {
+    selectedProduct,
+    selectedProductId,
+    findProduct,
+    products,
+    categories,
+    catalogLoading,
+    addToCart,
+    wishlist,
+    toggleWishlist,
+    navigateTo,
+    setIsCheckoutOpen,
+    setActiveCategory,
+  } = useApp()
+  const product: Product | undefined = selectedProductId ? findProduct(selectedProductId) : (selectedProduct || products[0])
 
   // Media & Gallery State
   const [activeImage, setActiveImage] = useState<string>(product ? product.image : "")
@@ -181,7 +194,190 @@ export default function ProductDetail() {
     setImageErrorMap((prev) => ({ ...prev, [url]: true }))
   }
 
-  // Graceful Missing Silhouette View
+  // Derive available sizes & stock status
+  const effectiveSizes = backendVariants
+    ? backendVariants.map((v) => v.size)
+    : (product?.availableSizes || ["36", "38", "40", "42", "44"])
+
+  const selectedVariant = backendVariants?.find((v) => v.size === selectedSize)
+  const isSelectedOutOfStock = selectedVariant ? selectedVariant.stock_quantity <= 0 : false
+
+  // Real Calculated Discount
+  const hasDiscount = Boolean(product && product.originalPrice && product.originalPrice > product.price)
+  const discountPercent = hasDiscount && product
+    ? Math.round((((product.originalPrice! - product.price) / product.originalPrice!) * 100))
+    : 0
+  const savingsAmount = hasDiscount && product ? product.originalPrice! - product.price : 0
+
+  // Task 2: "You May Also Like" (4-Tier Priority Recommendation Engine)
+  // Priority 1: Same Category -> Priority 2: Same Occasion -> Priority 3: Bestsellers -> Priority 4: Remaining Published Catalogue
+  // Max 4 unique items; never duplicate to pad slots; exclude current product & unpublished/test items
+  const youMayAlsoLikeProducts = useMemo(() => {
+    if (!product) return []
+    const eligible = products.filter(
+      (p) => p.id !== product.id && p.id !== "waak-new-test" && p.isPublished !== false
+    )
+
+    const selected: Product[] = []
+    const selectedIds = new Set<string>()
+
+    const addIfUnique = (list: Product[]) => {
+      for (const item of list) {
+        if (selected.length >= 4) break
+        if (!selectedIds.has(item.id)) {
+          selectedIds.add(item.id)
+          selected.push(item)
+        }
+      }
+    }
+
+    // Tier 1: Same category
+    addIfUnique(eligible.filter((p) => p.category === product.category))
+
+    // Tier 2: Same occasion
+    if (selected.length < 4) {
+      addIfUnique(eligible.filter((p) => p.occasion === product.occasion))
+    }
+
+    // Tier 3: Bestsellers
+    if (selected.length < 4) {
+      addIfUnique(eligible.filter((p) => p.isBestSeller))
+    }
+
+    // Tier 4: Remaining published catalogue
+    if (selected.length < 4) {
+      addIfUnique(eligible)
+    }
+
+    return selected
+  }, [product, products])
+
+  // Task 3: "Recently Viewed Products"
+  // Track up to 12 unique product IDs in localStorage under 'waak_recently_viewed', most-recent-first
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>([])
+  const recentlyViewedRef = useRef<HTMLDivElement | null>(null)
+  const [canScrollLeft, setCanScrollLeft] = useState(false)
+  const [canScrollRight, setCanScrollRight] = useState(false)
+
+  useEffect(() => {
+    if (!product?.id) return
+    try {
+      const raw = localStorage.getItem("waak_recently_viewed")
+      let ids: string[] = raw ? JSON.parse(raw) : []
+      if (!Array.isArray(ids)) ids = []
+      // Remove current product id if already present, and prepend to front
+      const filtered = ids.filter((id) => id !== product.id && id !== "waak-new-test")
+      const updated = [product.id, ...filtered].slice(0, 12)
+      localStorage.setItem("waak_recently_viewed", JSON.stringify(updated))
+      setRecentlyViewedIds(updated)
+    } catch (err) {
+      console.warn("localStorage unavailable or restricted for recently viewed tracking:", err)
+    }
+  }, [product?.id])
+
+  // Filter out current product and unpublished items for display in Recently Viewed
+  const recentlyViewedProducts: Product[] = useMemo(() => {
+    if (!product) return []
+    return recentlyViewedIds
+      .filter((id) => id !== product.id && id !== "waak-new-test")
+      .map((id) => findProduct(id) || products.find((p) => p.id === id))
+      .filter((p): p is Product => Boolean(p && p.isPublished !== false && p.id !== "waak-new-test"))
+  }, [recentlyViewedIds, product, findProduct, products])
+
+  // Track scrollable bounds for recently viewed carousel
+  const updateScrollButtons = useCallback(() => {
+    if (!recentlyViewedRef.current) return
+    const { scrollLeft, scrollWidth, clientWidth } = recentlyViewedRef.current
+    setCanScrollLeft(scrollLeft > 10)
+    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 10)
+  }, [])
+
+  useEffect(() => {
+    const el = recentlyViewedRef.current
+    if (!el) return
+    updateScrollButtons()
+    el.addEventListener("scroll", updateScrollButtons, { passive: true })
+    window.addEventListener("resize", updateScrollButtons, { passive: true })
+    return () => {
+      el.removeEventListener("scroll", updateScrollButtons)
+      window.removeEventListener("resize", updateScrollButtons)
+    }
+  }, [recentlyViewedProducts.length, updateScrollButtons])
+
+  const handleScrollRecentlyViewed = (direction: "left" | "right") => {
+    if (!recentlyViewedRef.current) return
+    const scrollDistance = 280
+    recentlyViewedRef.current.scrollBy({
+      left: direction === "left" ? -scrollDistance : scrollDistance,
+      behavior: "smooth",
+    })
+  }
+
+  // Task 4: "Shop from Category"
+  // Dynamically derived categories from published catalogue
+  const publishedCategories = useMemo(() => {
+    const eligible = products.filter(
+      (p) => p.isPublished !== false && p.id !== "waak-new-test" && p.category
+    )
+
+    if (categories && categories.length > 0) {
+      return categories
+        .filter((c) => c.name.toLowerCase() !== "all")
+        .map((c) => {
+          const matchCount = eligible.filter(
+            (p) => p.category.toLowerCase() === c.name.toLowerCase()
+          ).length
+          const sampleProd = eligible.find(
+            (p) => p.category.toLowerCase() === c.name.toLowerCase()
+          )
+          return {
+            name: c.name,
+            count: matchCount,
+            image: c.image || sampleProd?.image || "/assets/categories/indian-wear.png",
+          }
+        })
+        .filter((c) => c.count > 0)
+    }
+
+    const categoryMap = new Map<string, { count: number; image: string }>()
+
+    for (const p of eligible) {
+      const existing = categoryMap.get(p.category)
+      if (existing) {
+        existing.count += 1
+      } else {
+        categoryMap.set(p.category, {
+          count: 1,
+          image: p.image,
+        })
+      }
+    }
+
+    return Array.from(categoryMap.entries()).map(([name, data]) => {
+      const staticCategory = CATEGORIES.find(
+        (c) => c.name.toLowerCase() === name.toLowerCase() || c.id.toLowerCase() === name.toLowerCase().replace(/[^a-z0-9]/g, "-")
+      )
+      return {
+        name,
+        count: data.count,
+        image: data.image || staticCategory?.image || "/assets/categories/indian-wear.png",
+      }
+    })
+  }, [products, categories])
+
+  if (catalogLoading && !product) {
+    return (
+      <div style={{ textAlign: "center", padding: "120px 24px", minHeight: "60vh", backgroundColor: "var(--color-cream-light, #fbf8f2)" }}>
+        <span style={{ fontSize: "11px", letterSpacing: "0.2em", textTransform: "uppercase", color: "var(--color-gold, #C5A265)", fontWeight: 600 }}>
+          WAAK Atelier Archive
+        </span>
+        <p style={{ color: "var(--color-muted, #7A6258)", marginTop: "16px", fontSize: "14px" }}>
+          Loading garment details...
+        </p>
+      </div>
+    )
+  }
+
   if (!product) {
     return (
       <div style={{ textAlign: "center", padding: "120px 24px", minHeight: "60vh", backgroundColor: "var(--color-cream-light, #fbf8f2)" }}>
@@ -215,25 +411,18 @@ export default function ProductDetail() {
     )
   }
 
-  // Derive available sizes & stock status
-  const effectiveSizes = backendVariants
-    ? backendVariants.map((v) => v.size)
-    : (product.availableSizes || ["36", "38", "40", "42", "44"])
-
-  const selectedVariant = backendVariants?.find((v) => v.size === selectedSize)
-  const isSelectedOutOfStock = selectedVariant ? selectedVariant.stock_quantity <= 0 : false
-
-  // Real Calculated Discount
-  const hasDiscount = Boolean(product.originalPrice && product.originalPrice > product.price)
-  const discountPercent = hasDiscount
-    ? Math.round((((product.originalPrice! - product.price) / product.originalPrice!) * 100))
-    : 0
-  const savingsAmount = hasDiscount ? product.originalPrice! - product.price : 0
-
-  // Related products (filtered by category/occasion)
-  const relatedProducts = products.filter(
-    (p) => p.id !== product.id && (p.category === product.category || p.occasion === product.occasion)
-  ).slice(0, 4)
+  const handleCategorySelect = (categoryName: string) => {
+    setActiveCategory(categoryName)
+    navigateTo("/")
+    setTimeout(() => {
+      const el = document.getElementById("collection-section")
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth" })
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" })
+      }
+    }, 100)
+  }
 
   // Add to Cart Action
   const handleAddToCart = () => {
@@ -559,13 +748,16 @@ export default function ProductDetail() {
                       type="button"
                       disabled={isOutOfStock}
                       onClick={() => {
-                        setSelectedSize(s)
-                        setValidationError("")
+                        if (!isOutOfStock) {
+                          setSelectedSize(s)
+                          setValidationError("")
+                        }
                       }}
                       className={`pdp-size-chip ${isSelected ? "selected" : ""} ${isOutOfStock ? "out-of-stock" : ""}`}
                       aria-label={`Chest size ${s}${isOutOfStock ? ' - Currently out of stock' : ''}`}
                     >
                       <span>{s}</span>
+                      {isOutOfStock && <span className="pdp-size-soldout-badge">(Sold Out)</span>}
                       {isSelected && <span className="pdp-size-chip-check">✓</span>}
                     </button>
                   )
@@ -694,19 +886,19 @@ export default function ProductDetail() {
             <div className="pdp-trust-item">
               <span className="pdp-trust-icon" aria-hidden="true">✦</span>
               <div className="pdp-trust-text">
-                <strong>Atelier Craftsmanship:</strong> Handcrafted artisanal finishes. Live PostgreSQL inventory verified in real time.
+                <strong>Atelier Craftsmanship:</strong> Handcrafted artisanal finishes in limited atelier editions.
               </div>
             </div>
             <div className="pdp-trust-item">
               <span className="pdp-trust-icon" aria-hidden="true">🚚</span>
               <div className="pdp-trust-text">
-                <strong>Tracked Dispatch:</strong> Dispatched via domestic courier.{' '}
+                <strong>Tracked Dispatch:</strong> Dispatched via insured domestic courier.{' '}
                 <button
                   type="button"
                   onClick={() => navigateTo("/shipping-policy")}
                   className="pdp-trust-policy-link"
                 >
-                  View Shipping Policy (Draft)
+                  Shipping Guidance
                 </button>
               </div>
             </div>
@@ -719,14 +911,14 @@ export default function ProductDetail() {
                   onClick={() => navigateTo("/returns-and-exchanges")}
                   className="pdp-trust-policy-link"
                 >
-                  View Exchange Policy (Draft)
+                  Exchange Guidance
                 </button>
               </div>
             </div>
             <div className="pdp-trust-item">
               <span className="pdp-trust-icon" aria-hidden="true">🔒</span>
               <div className="pdp-trust-text">
-                <strong>Secure Checkout:</strong> Processed via Razorpay staging sandbox.{' '}
+                <strong>Atelier Assistance:</strong> Dedicated concierge support for every commission.{' '}
                 <button
                   type="button"
                   onClick={() => navigateTo("/contact")}
@@ -767,7 +959,7 @@ export default function ProductDetail() {
                     setPinCheckResult({ status: 'idle', message: '' })
                   }
                 }}
-                placeholder="Enter 6-digit PIN (e.g. 110001)"
+                placeholder="Enter 6-digit PIN"
                 className={`pdp-pin-input ${pinCheckResult.status === 'invalid' ? 'error' : ''}`}
                 aria-label="Enter 6-digit Indian PIN code"
               />
@@ -949,17 +1141,19 @@ export default function ProductDetail() {
       {/* 6. ATELIER CUSTOMER REVIEWS (Pirohee Benchmark with Honest Empty State) */}
       <ProductReviews productId={product.id} productName={product.name} />
 
-      {/* 7. COMPLEMENTARY SILHOUETTES SECTION */}
-      {relatedProducts.length > 0 && (
+      {/* 7. YOU MAY ALSO LIKE (4-Tier Priority Recommendations) */}
+      {youMayAlsoLikeProducts.length > 0 && (
         <section className="pdp-related-section" aria-labelledby="pdp-related-heading">
           <div className="pdp-section-header">
-            <span className="pdp-section-eyebrow">COMPLEMENTARY SILHOUETTES</span>
-            <h2 id="pdp-related-heading" className="pdp-section-heading">You May Also Admire</h2>
+            <span className="pdp-section-eyebrow">CURATED RECOMMENDATIONS</span>
+            <h2 id="pdp-related-heading" className="pdp-section-heading">You May Also Like</h2>
+            <p className="pdp-section-subheading">Hand-selected silhouettes harmonized with this ensemble</p>
           </div>
 
           <div className="pdp-related-grid">
-            {relatedProducts.map((rel) => {
+            {youMayAlsoLikeProducts.map((rel) => {
               const hasAlternate = Boolean(rel.gallery && rel.gallery[1])
+              const hasRelDiscount = Boolean(rel.originalPrice && rel.originalPrice > rel.price)
               return (
                 <div
                   key={rel.id}
@@ -988,22 +1182,178 @@ export default function ProductDetail() {
                     {hasAlternate && (
                       <img
                         src={getSafeImageUrl(rel.gallery[1])}
-                        alt={`${rel.name} alternate perspective`}
+                        alt={`${rel.name} alternate view`}
                         className="card-hover-img"
                         loading="lazy"
                       />
+                    )}
+                    {rel.isBestSeller && (
+                      <span className="pdp-recommendation-badge">Bestseller</span>
                     )}
                   </div>
                   <div className="pdp-related-info">
                     <span className="pdp-related-cat">{rel.category}</span>
                     <h3 className="pdp-related-title">{rel.name}</h3>
-                    <div className="pdp-related-price">
-                      ₹{rel.price.toLocaleString("en-IN")}
+                    <div className="pdp-related-price-row">
+                      <span className="pdp-related-price">
+                        ₹{rel.price.toLocaleString("en-IN")}
+                      </span>
+                      {hasRelDiscount && (
+                        <span className="pdp-related-original-price">
+                          ₹{rel.originalPrice!.toLocaleString("en-IN")}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
               )
             })}
+          </div>
+        </section>
+      )}
+
+      {/* 8. RECENTLY VIEWED PRODUCTS (Luxury Responsive Carousel) */}
+      {recentlyViewedProducts.length > 0 && (
+        <section className="pdp-recently-viewed-section" aria-labelledby="pdp-recently-viewed-heading">
+          <div className="pdp-section-header pdp-recently-viewed-header-row">
+            <div>
+              <span className="pdp-section-eyebrow">YOUR ATELIER JOURNEY</span>
+              <h2 id="pdp-recently-viewed-heading" className="pdp-section-heading">Recently Viewed</h2>
+              <p className="pdp-section-subheading">Silhouettes you explored during this atelier visit</p>
+            </div>
+            {recentlyViewedProducts.length > 2 && (
+              <div className="pdp-carousel-nav-controls" aria-label="Recently viewed navigation">
+                <button
+                  type="button"
+                  onClick={() => handleScrollRecentlyViewed("left")}
+                  className={`pdp-carousel-nav-btn ${!canScrollLeft ? "is-disabled" : ""}`}
+                  disabled={!canScrollLeft}
+                  aria-label="Previous recently viewed silhouettes"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleScrollRecentlyViewed("right")}
+                  className={`pdp-carousel-nav-btn ${!canScrollRight ? "is-disabled" : ""}`}
+                  disabled={!canScrollRight}
+                  aria-label="Next recently viewed silhouettes"
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div
+            ref={recentlyViewedRef}
+            className="pdp-recently-viewed-carousel"
+            tabIndex={0}
+            role="region"
+            aria-label="Recently viewed products list"
+          >
+            {recentlyViewedProducts.map((rv) => {
+              const hasAlternate = Boolean(rv.gallery && rv.gallery[1])
+              const hasRvDiscount = Boolean(rv.originalPrice && rv.originalPrice > rv.price)
+              return (
+                <div
+                  key={rv.id}
+                  onClick={() => {
+                    navigateTo("/product", rv.id)
+                    window.scrollTo({ top: 0, behavior: "smooth" })
+                  }}
+                  className="pdp-recently-viewed-card"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      navigateTo("/product", rv.id)
+                      window.scrollTo({ top: 0, behavior: "smooth" })
+                    }
+                  }}
+                  aria-label={`View ${rv.name}`}
+                >
+                  <div className="pdp-recently-viewed-img-wrap">
+                    <img
+                      src={getSafeImageUrl(rv.image)}
+                      alt={rv.name}
+                      className={`card-primary-img ${hasAlternate ? "has-hover" : ""}`}
+                      loading="lazy"
+                    />
+                    {hasAlternate && (
+                      <img
+                        src={getSafeImageUrl(rv.gallery[1])}
+                        alt={`${rv.name} alternate view`}
+                        className="card-hover-img"
+                        loading="lazy"
+                      />
+                    )}
+                  </div>
+                  <div className="pdp-recently-viewed-info">
+                    <span className="pdp-recently-viewed-cat">{rv.category}</span>
+                    <h4 className="pdp-recently-viewed-title">{rv.name}</h4>
+                    <div className="pdp-recently-viewed-price-row">
+                      <span className="pdp-recently-viewed-price">
+                        ₹{rv.price.toLocaleString("en-IN")}
+                      </span>
+                      {hasRvDiscount && (
+                        <span className="pdp-recently-viewed-original-price">
+                          ₹{rv.originalPrice!.toLocaleString("en-IN")}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 9. SHOP FROM CATEGORY (Curated Category Discovery) */}
+      {publishedCategories.length > 0 && (
+        <section className="pdp-category-browse-section" aria-labelledby="pdp-category-heading">
+          <div className="pdp-section-header">
+            <span className="pdp-section-eyebrow">EXPLORE THE ATELIER</span>
+            <h2 id="pdp-category-heading" className="pdp-section-heading">Shop from Category</h2>
+            <p className="pdp-section-subheading">
+              Immerse yourself in our distinct ceremonial collections, handcrafted for celebratory grandeur
+            </p>
+          </div>
+
+          <div className="pdp-category-browse-grid">
+            {publishedCategories.map((cat) => (
+              <div
+                key={cat.name}
+                onClick={() => handleCategorySelect(cat.name)}
+                className="pdp-category-card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleCategorySelect(cat.name)
+                }}
+                aria-label={`Shop ${cat.name} collection`}
+              >
+                <div className="pdp-category-img-wrap">
+                  <img
+                    src={getSafeImageUrl(cat.image)}
+                    alt={cat.name}
+                    className="pdp-category-img"
+                    loading="lazy"
+                  />
+                  <div className="pdp-category-overlay" />
+                </div>
+                <div className="pdp-category-content">
+                  <span className="pdp-category-pill-count">
+                    {cat.count} {cat.count === 1 ? "Silhouette" : "Silhouettes"}
+                  </span>
+                  <h3 className="pdp-category-card-title">{cat.name}</h3>
+                  <span className="pdp-category-card-link">
+                    Discover Collection →
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       )}
@@ -1567,11 +1917,20 @@ export default function ProductDetail() {
           transform: translateY(-1px);
         }
         .pdp-size-chip.out-of-stock {
-          opacity: 0.45;
-          text-decoration: line-through;
+          opacity: 0.55;
           cursor: not-allowed;
           background-color: rgba(0,0,0,0.03);
           border-style: dashed;
+        }
+        .pdp-size-chip.out-of-stock span:first-child {
+          text-decoration: line-through;
+        }
+        .pdp-size-soldout-badge {
+          font-size: 10px;
+          font-weight: 500;
+          color: var(--color-muted, #7A6F66);
+          margin-left: 2px;
+          text-decoration: none !important;
         }
         .pdp-size-chip-check {
           font-size: 11px;
@@ -2067,6 +2426,251 @@ export default function ProductDetail() {
           font-weight: 700;
           color: var(--color-burgundy, #5A121A);
         }
+        .pdp-section-subheading {
+          font-size: 13px;
+          color: var(--color-muted, #7A6F66);
+          letter-spacing: 0.04em;
+          margin-top: 4px;
+        }
+        .pdp-recommendation-badge {
+          position: absolute;
+          top: 10px;
+          left: 10px;
+          background: rgba(90, 18, 26, 0.88);
+          color: #FAFAF7;
+          font-size: 10px;
+          font-weight: 600;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          padding: 3px 8px;
+          border-radius: 4px;
+          backdrop-filter: blur(4px);
+          z-index: 2;
+        }
+        .pdp-related-price-row {
+          display: flex;
+          align-items: baseline;
+          gap: 8px;
+          margin-top: 4px;
+        }
+        .pdp-related-original-price {
+          font-size: 12px;
+          color: var(--color-muted, #7A6F66);
+          text-decoration: line-through;
+        }
+
+        /* Recently Viewed Section */
+        .pdp-recently-viewed-section {
+          margin-top: 60px;
+          border-top: 1px solid rgba(197, 162, 101, 0.3);
+          padding-top: 60px;
+        }
+        .pdp-recently-viewed-header-row {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          margin-bottom: 24px;
+        }
+        .pdp-carousel-nav-controls {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .pdp-carousel-nav-btn {
+          width: 38px;
+          height: 38px;
+          border-radius: 50%;
+          border: 1px solid rgba(197, 162, 101, 0.4);
+          background: var(--color-cream-light, #FBF8F3);
+          color: var(--color-burgundy, #5A121A);
+          font-size: 20px;
+          line-height: 1;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: all 0.25s ease;
+          box-shadow: 0 2px 8px rgba(80, 27, 21, 0.05);
+        }
+        .pdp-carousel-nav-btn:hover:not(:disabled) {
+          background: var(--color-burgundy, #5A121A);
+          color: #FAFAF7;
+          border-color: var(--color-burgundy, #5A121A);
+          transform: translateY(-1px);
+          box-shadow: 0 4px 12px rgba(90, 18, 26, 0.2);
+        }
+        .pdp-carousel-nav-btn:disabled,
+        .pdp-carousel-nav-btn.is-disabled {
+          opacity: 0.35;
+          cursor: not-allowed;
+          pointer-events: none;
+        }
+        .pdp-recently-viewed-carousel {
+          display: flex;
+          gap: 20px;
+          overflow-x: auto;
+          scroll-behavior: smooth;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+          padding: 6px 2px 18px;
+        }
+        .pdp-recently-viewed-carousel::-webkit-scrollbar {
+          display: none;
+        }
+        .pdp-recently-viewed-card {
+          flex: 0 0 250px;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          border-radius: var(--radius-md, 8px);
+          overflow: hidden;
+          background-color: var(--color-cream-light, #FBF8F3);
+          border: 1px solid rgba(197, 162, 101, 0.25);
+          box-shadow: 0 4px 18px rgba(80, 27, 21, 0.06);
+          transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .pdp-recently-viewed-card:hover {
+          transform: translateY(-4px);
+          box-shadow: 0 8px 24px rgba(90, 18, 26, 0.16);
+        }
+        .pdp-recently-viewed-img-wrap {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 3 / 4;
+          overflow: hidden;
+          background-color: var(--color-linen, #EADFCF);
+        }
+        .pdp-recently-viewed-info {
+          padding: 14px 16px;
+        }
+        .pdp-recently-viewed-cat {
+          font-size: 10px;
+          font-weight: 600;
+          letter-spacing: 0.14em;
+          color: var(--color-gold-dark, #98783B);
+          text-transform: uppercase;
+        }
+        .pdp-recently-viewed-title {
+          font-family: var(--font-serif, "Cinzel", serif);
+          font-size: 14px;
+          font-weight: 600;
+          color: var(--color-charcoal, #1E1A17);
+          margin: 4px 0 6px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .pdp-recently-viewed-price-row {
+          display: flex;
+          align-items: baseline;
+          gap: 8px;
+        }
+        .pdp-recently-viewed-price {
+          font-size: 14px;
+          font-weight: 700;
+          color: var(--color-burgundy, #5A121A);
+        }
+        .pdp-recently-viewed-original-price {
+          font-size: 12px;
+          color: var(--color-muted, #7A6F66);
+          text-decoration: line-through;
+        }
+
+        /* Shop from Category Section */
+        .pdp-category-browse-section {
+          margin-top: 60px;
+          border-top: 1px solid rgba(197, 162, 101, 0.3);
+          padding-top: 60px;
+        }
+        .pdp-category-browse-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 20px;
+          margin-top: 24px;
+        }
+        .pdp-category-card {
+          position: relative;
+          height: 240px;
+          border-radius: var(--radius-md, 8px);
+          overflow: hidden;
+          cursor: pointer;
+          border: 1px solid rgba(197, 162, 101, 0.3);
+          box-shadow: 0 4px 18px rgba(0, 0, 0, 0.07);
+          transition: transform 0.35s ease, box-shadow 0.35s ease;
+        }
+        .pdp-category-card:hover {
+          transform: translateY(-5px);
+          box-shadow: 0 12px 28px rgba(90, 18, 26, 0.2);
+        }
+        .pdp-category-img-wrap {
+          position: absolute;
+          inset: 0;
+          overflow: hidden;
+        }
+        .pdp-category-img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          transition: transform 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        .pdp-category-card:hover .pdp-category-img {
+          transform: scale(1.08);
+        }
+        .pdp-category-overlay {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(180deg, rgba(20, 6, 8, 0.15) 0%, rgba(20, 6, 8, 0.78) 100%);
+          transition: background 0.3s ease;
+        }
+        .pdp-category-card:hover .pdp-category-overlay {
+          background: linear-gradient(180deg, rgba(90, 18, 26, 0.25) 0%, rgba(20, 6, 8, 0.9) 100%);
+        }
+        .pdp-category-content {
+          position: absolute;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          padding: 20px;
+          display: flex;
+          flex-direction: column;
+          z-index: 2;
+        }
+        .pdp-category-pill-count {
+          display: inline-block;
+          align-self: flex-start;
+          font-size: 10px;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          padding: 3px 8px;
+          border-radius: 20px;
+          background: rgba(197, 162, 101, 0.3);
+          color: #E5C478;
+          backdrop-filter: blur(4px);
+          margin-bottom: 8px;
+          font-weight: 600;
+        }
+        .pdp-category-card-title {
+          font-family: var(--font-serif, "Cinzel", serif);
+          font-size: 17px;
+          font-weight: 600;
+          color: #FFFFFF;
+          margin: 0 0 4px;
+          text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+        }
+        .pdp-category-card-link {
+          font-size: 11px;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          color: #E5C478;
+          font-weight: 600;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          transition: transform 0.25s ease;
+        }
+        .pdp-category-card:hover .pdp-category-card-link {
+          transform: translateX(4px);
+        }
 
         /* Lightbox Modal */
         .pdp-lightbox-overlay {
@@ -2451,6 +3055,20 @@ export default function ProductDetail() {
           }
           .pdp-section-heading {
             font-size: 22px;
+          }
+          .pdp-related-grid {
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+          }
+          .pdp-recently-viewed-card {
+            flex: 0 0 200px;
+          }
+          .pdp-category-browse-grid {
+            grid-template-columns: 1fr;
+            gap: 14px;
+          }
+          .pdp-category-card {
+            height: 180px;
           }
         }
 

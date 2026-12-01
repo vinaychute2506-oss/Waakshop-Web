@@ -488,7 +488,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="client@waak.in"
+                placeholder="name@example.com"
                 style={{
                   width: '100%',
                   padding: '10px 12px',
@@ -691,7 +691,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
                 <span style={{ color: 'var(--color-muted, #7A6258)' }}>Standard Atelier Delivery</span>
-                <span style={{ color: 'var(--color-charcoal, #2B2625)', fontWeight: 500 }}>Included (Test Sandbox)</span>
+                <span style={{ color: 'var(--color-charcoal, #2B2625)', fontWeight: 500 }}>Complimentary Insured Delivery</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid rgba(0,0,0,0.08)', paddingTop: '8px', marginTop: '8px' }}>
                 <strong>Total Amount</strong>
@@ -704,42 +704,30 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-gold, #C5A265)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                 </svg>
-                <span className="checkout-security-title">Payment & Security Reassurance</span>
+                <span className="checkout-security-title">Payment Gateway Status</span>
               </div>
               <ul className="checkout-security-list">
                 <li>
-                  <span className="checkout-check-icon">✓</span>
-                  <span><strong>Server-Verified Pricing:</strong> Order totals and cart items are calculated and verified server-side prior to payment initiation.</span>
-                </li>
-                <li>
-                  <span className="checkout-check-icon">✓</span>
-                  <span><strong>HMAC Signature Verification:</strong> Payments are authenticated via cryptographic Razorpay webhook signatures on our secure backend.</span>
-                </li>
-                <li>
-                  <span className="checkout-check-icon">✓</span>
-                  <span><strong>Direct Gateway Processing:</strong> Payment details (cards, UPI, net banking) are handled directly by Razorpay's secure checkout; WAAK servers never receive or retain cardholder credentials.</span>
-                </li>
-                <li>
                   <span className="checkout-check-icon">ℹ</span>
-                  <span style={{ color: 'var(--color-muted, #7A6258)' }}><strong>Staging Sandbox:</strong> Active in Test Mode (<code style={{ fontSize: '10px' }}>rzp_test_*</code>). No actual monetary charges will occur during this client evaluation.</span>
+                  <span><strong>Online Checkout Temporarily Unavailable:</strong> Direct online payment processing is awaiting final merchant gateway activation.</span>
+                </li>
+                <li>
+                  <span className="checkout-check-icon">✓</span>
+                  <span><strong>Bespoke Atelier Reservations:</strong> Please reach out to our Delhi Atelier Concierge via WhatsApp or email to reserve your selected garments.</span>
                 </li>
               </ul>
             </div>
 
             <button
-              type="submit"
-              disabled={loading}
+              type="button"
+              disabled
               className="checkout-submit-btn"
+              style={{ opacity: 0.65, cursor: 'not-allowed' }}
             >
-              {loading ? 'Securing Transaction...' : (
-                <>
-                  <span>Pay ₹{total.toLocaleString('en-IN')} via Razorpay</span>
-                  <span className="checkout-test-badge">(Staging Sandbox · Test Mode)</span>
-                </>
-              )}
+              <span>Online Payment Unavailable (Pending Gateway Activation)</span>
             </button>
             <p className="checkout-trust-disclaimer">
-              🔒 End-to-end encrypted checkout with server-side HMAC signature verification.
+              For immediate bespoke reservations, contact atelier@waak.in.
             </p>
           </form>
         )}

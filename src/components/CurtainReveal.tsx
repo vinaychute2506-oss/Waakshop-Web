@@ -38,12 +38,10 @@ export default function CurtainReveal({ onComplete }: CurtainRevealProps) {
   }
 
   useEffect(() => {
-    // If already unmounted (e.g. reduced motion or already played)
+    // If already unmounted (e.g. reduced motion or already played in this session)
     if (stage === "unmounted") {
-      if (!hasPlayedInSession) {
-        hasPlayedInSession = true
-        if (onComplete) onComplete()
-      }
+      hasPlayedInSession = true
+      if (onComplete) onComplete()
       return
     }
 

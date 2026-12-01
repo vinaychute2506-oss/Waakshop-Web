@@ -1,15 +1,17 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import multer from 'multer';
 import { pool } from '../db';
 import { adminAuth } from '../middleware/auth';
+import { uploadImageBuffer, isCloudinaryConfigured } from '../services/cloudinary';
 
 import { config } from '../config';
 
 const router = Router();
 const JWT_SECRET = config.jwtSecret;
 
-import { loginRateLimiter, resetRateLimits } from '../middleware/rateLimiter';
+import { loginRateLimiter, uploadRateLimiter, resetRateLimits } from '../middleware/rateLimiter';
 
 // POST /admin/rate-limits/reset
 router.post('/rate-limits/reset', (_req: Request, res: Response) => {
@@ -282,6 +284,125 @@ router.put('/orders/:id/fulfillment', adminAuth, handleOrderFulfillmentUpdate);
 
 // Secured legacy status endpoint (routes to identical secure fulfillment handler)
 router.put('/orders/:id/status', adminAuth, handleOrderFulfillmentUpdate);
+
+// Configure Multer for secure, memory-buffered image uploads (capped at 5 images, 5MB each to protect container memory)
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB per image max
+    files: 5,                  // Maximum 5 images per batch (capped at ~25MB payload)
+  },
+  fileFilter: (_req, file, cb) => {
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (allowedMimes.includes(file.mimetype.toLowerCase())) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file format. Only JPEG, PNG, and WebP images are allowed.'));
+    }
+  },
+});
+
+// POST /admin/upload/images
+router.post('/upload/images', adminAuth, uploadRateLimiter, (req: Request, res: Response) => {
+  // Fail-fast production guard: Do not buffer files if Cloudinary is unconfigured in production
+  if (process.env.NODE_ENV === 'production' && !isCloudinaryConfigured()) {
+    res.status(503).json({
+      error: 'Image storage is currently unavailable. Cloudinary must be configured before images can be uploaded.',
+    });
+    return;
+  }
+
+  imageUpload.array('images', 5)(req, res, async (err: any) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(400).json({ error: 'File size exceeds maximum allowable limit of 5 MB per image.' });
+        return;
+      }
+      if (err.code === 'LIMIT_FILE_COUNT') {
+        res.status(400).json({ error: 'Maximum 5 images can be uploaded simultaneously.' });
+        return;
+      }
+      res.status(400).json({ error: err.message || 'Image upload validation failed.' });
+      return;
+    }
+
+    const files = req.files as Express.Multer.File[];
+    if (!files || files.length === 0) {
+      res.status(400).json({ error: 'No image files provided for upload.' });
+      return;
+    }
+
+    // Verify magic bytes
+    const isValidImageMagic = (buf: Buffer): boolean => {
+      if (!buf || buf.length < 4) return false;
+      // JPEG: FF D8 FF
+      if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+      // PNG: 89 50 4E 47
+      if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
+      // WEBP: RIFF ... WEBP
+      if (
+        buf.length >= 12 &&
+        buf.toString('ascii', 0, 4) === 'RIFF' &&
+        buf.toString('ascii', 8, 12) === 'WEBP'
+      ) return true;
+      return false;
+    };
+
+    try {
+      const results = [];
+      const errors = [];
+
+      for (const file of files) {
+        if (!isValidImageMagic(file.buffer)) {
+          errors.push(`File '${file.originalname}' has invalid image headers and was rejected.`);
+          continue;
+        }
+        try {
+          const uploaded = await uploadImageBuffer(file.buffer, file.originalname);
+          results.push(uploaded);
+        } catch (uploadErr: any) {
+          errors.push(`File '${file.originalname}' upload failed: ${uploadErr.message || 'Storage error'}`);
+        }
+      }
+
+      // If all files failed
+      if (results.length === 0) {
+        res.status(400).json({
+          success: false,
+          error: errors.join('; ') || 'Image upload failed.',
+          errors,
+        });
+        return;
+      }
+
+      // If partial batch failure
+      if (errors.length > 0) {
+        res.json({
+          success: false,
+          partial: true,
+          count: results.length,
+          failedCount: errors.length,
+          error: `Partially uploaded: ${results.length} succeeded, ${errors.length} failed.`,
+          errors,
+          isCloudinaryConfigured: isCloudinaryConfigured(),
+          images: results,
+        });
+        return;
+      }
+
+      // Full batch success
+      res.json({
+        success: true,
+        count: results.length,
+        isCloudinaryConfigured: isCloudinaryConfigured(),
+        images: results,
+      });
+    } catch (uploadError: any) {
+      console.error('Image upload processing error:', uploadError);
+      res.status(500).json({ error: uploadError.message || 'Failed to process and store image upload.' });
+    }
+  });
+});
 
 // GET /admin/products
 router.get('/products', adminAuth, async (req: Request, res: Response) => {
@@ -861,6 +982,428 @@ router.get('/customers', adminAuth, async (_req: Request, res: Response) => {
     res.json({ customers: result.rows });
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to fetch customers' });
+  }
+});
+
+// Helper for slugs
+function slugifyCategory(text: string): string {
+  return text
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^\w\-]+/g, '')
+    .replace(/\-\-+/g, '-')
+    .replace(/^-+/, '')
+    .replace(/-+$/, '');
+}
+
+// ==============================================================================
+// DYNAMIC CATEGORY MANAGEMENT (Gate 5.3)
+// ==============================================================================
+
+// GET /admin/categories
+router.get('/categories', adminAuth, async (_req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      SELECT c.*,
+        COUNT(p.id)::integer as product_count
+      FROM categories c
+      LEFT JOIN products p ON p.category = c.name
+      GROUP BY c.id
+      ORDER BY c.display_order ASC, c.name ASC
+    `);
+
+    res.json({ categories: result.rows, count: result.rows.length });
+  } catch (error: any) {
+    console.error('Admin categories fetch error:', error);
+    res.status(500).json({ error: 'Failed to fetch categories' });
+  }
+});
+
+// POST /admin/categories
+router.post('/categories', adminAuth, async (req: Request, res: Response) => {
+  try {
+    const { name, slug, description = '', image = '', display_order = 0, is_active = true } = req.body;
+
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'Category name is required' });
+      return;
+    }
+
+    const cleanName = name.trim();
+    const cleanSlug = slug && typeof slug === 'string' && slug.trim()
+      ? slugifyCategory(slug)
+      : slugifyCategory(cleanName);
+
+    // Check duplicate name or slug
+    const existing = await pool.query(
+      'SELECT id FROM categories WHERE LOWER(name) = LOWER($1) OR slug = $2',
+      [cleanName, cleanSlug]
+    );
+
+    if (existing.rows.length > 0) {
+      res.status(409).json({ error: 'A category with this name or slug already exists' });
+      return;
+    }
+
+    const catId = `cat_${cleanSlug.replace(/[^a-z0-9]/g, '_')}_${Date.now().toString().slice(-4)}`;
+    const parsedOrder = parseInt(display_order, 10) || 0;
+
+    const insertRes = await pool.query(
+      `INSERT INTO categories (id, name, slug, description, image, display_order, is_active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+       RETURNING *`,
+      [catId, cleanName, cleanSlug, String(description).trim(), String(image).trim(), parsedOrder, Boolean(is_active)]
+    );
+
+    res.status(201).json({ category: insertRes.rows[0], message: 'Category created successfully' });
+  } catch (error: any) {
+    console.error('Admin category create error:', error);
+    res.status(500).json({ error: error.message || 'Failed to create category' });
+  }
+});
+
+// PUT /admin/categories/:id
+router.put('/categories/:id', adminAuth, async (req: Request, res: Response) => {
+  const client = await pool.connect();
+  try {
+    const catId = String(req.params.id);
+    const { name, slug, description, image, display_order, is_active } = req.body;
+
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'Category name is required' });
+      return;
+    }
+
+    const cleanName = name.trim();
+    const cleanSlug = slug && typeof slug === 'string' && slug.trim()
+      ? slugifyCategory(slug)
+      : slugifyCategory(cleanName);
+
+    await client.query('BEGIN');
+
+    const catRes = await client.query('SELECT * FROM categories WHERE id = $1', [catId]);
+    if (catRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+
+    const currentCat = catRes.rows[0];
+
+    // Conflict check for name or slug
+    const conflict = await client.query(
+      'SELECT id FROM categories WHERE (LOWER(name) = LOWER($1) OR slug = $2) AND id != $3',
+      [cleanName, cleanSlug, catId]
+    );
+    if (conflict.rows.length > 0) {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: 'Another category with this name or slug already exists' });
+      return;
+    }
+
+    // If name changed, update assigned products atomically to preserve catalogue relations
+    if (currentCat.name !== cleanName) {
+      await client.query('UPDATE products SET category = $1, updated_at = NOW() WHERE category = $2', [
+        cleanName,
+        currentCat.name,
+      ]);
+    }
+
+    const updateRes = await client.query(
+      `UPDATE categories
+       SET name = $1,
+           slug = $2,
+           description = COALESCE($3::text, description),
+           image = COALESCE($4::character varying, image),
+           display_order = COALESCE($5::integer, display_order),
+           is_active = COALESCE($6::boolean, is_active),
+           updated_at = NOW()
+       WHERE id = $7
+       RETURNING *`,
+      [
+        cleanName,
+        cleanSlug,
+        description !== undefined ? String(description).trim() : null,
+        image !== undefined ? String(image).trim() : null,
+        display_order !== undefined ? parseInt(display_order, 10) : null,
+        is_active !== undefined ? Boolean(is_active) : null,
+        catId,
+      ]
+    );
+
+    await client.query('COMMIT');
+
+    res.json({ category: updateRes.rows[0], message: 'Category updated successfully' });
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    console.error('Admin category update error:', error);
+    res.status(500).json({ error: error.message || 'Failed to update category' });
+  } finally {
+    client.release();
+  }
+});
+
+// DELETE /admin/categories/:id (Safe Deletion: Prevents deleting categories with assigned products)
+router.delete('/categories/:id', adminAuth, async (req: Request, res: Response) => {
+  try {
+    const catId = String(req.params.id);
+    const catRes = await pool.query('SELECT * FROM categories WHERE id = $1', [catId]);
+
+    if (catRes.rows.length === 0) {
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+
+    const category = catRes.rows[0];
+
+    // Check for assigned products
+    const prodCountRes = await pool.query(
+      'SELECT COUNT(*)::integer as count FROM products WHERE category = $1',
+      [category.name]
+    );
+    const productCount = prodCountRes.rows[0].count;
+
+    if (productCount > 0) {
+      res.status(400).json({
+        error: `Cannot delete category "${category.name}" because ${productCount} silhouette(s) are currently assigned to it. Deactivate the category or reassign products first.`,
+        product_count: productCount,
+      });
+      return;
+    }
+
+    await pool.query('DELETE FROM categories WHERE id = $1', [catId]);
+    res.json({ success: true, message: `Category "${category.name}" deleted successfully` });
+  } catch (error: any) {
+    console.error('Admin category delete error:', error);
+    res.status(500).json({ error: 'Failed to delete category' });
+  }
+});
+
+// PATCH /admin/categories/:id/status (Deactivate or Activate)
+router.patch('/categories/:id/status', adminAuth, async (req: Request, res: Response) => {
+  try {
+    const catId = String(req.params.id);
+    const { is_active } = req.body;
+
+    if (is_active === undefined) {
+      res.status(400).json({ error: 'is_active boolean required' });
+      return;
+    }
+
+    const result = await pool.query(
+      'UPDATE categories SET is_active = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
+      [Boolean(is_active), catId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+
+    res.json({ category: result.rows[0], message: `Category ${is_active ? 'activated' : 'deactivated'} successfully` });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Failed to update category status' });
+  }
+});
+
+// ==============================================================================
+// DYNAMIC SIZE MANAGEMENT (Gate 5.3)
+// ==============================================================================
+
+// GET /admin/sizes
+router.get('/sizes', adminAuth, async (_req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      SELECT s.*,
+        COUNT(v.id)::integer as variant_count
+      FROM sizes s
+      LEFT JOIN product_variants v ON v.size = s.label
+      GROUP BY s.id
+      ORDER BY s.display_order ASC, s.label ASC
+    `);
+
+    res.json({ sizes: result.rows, count: result.rows.length });
+  } catch (error: any) {
+    console.error('Admin sizes fetch error:', error);
+    res.status(500).json({ error: 'Failed to fetch sizes' });
+  }
+});
+
+// POST /admin/sizes
+router.post('/sizes', adminAuth, async (req: Request, res: Response) => {
+  try {
+    const { label, size_type = 'numeric', display_order = 0, is_active = true } = req.body;
+
+    if (!label || typeof label !== 'string' || !label.trim()) {
+      res.status(400).json({ error: 'Size label is required' });
+      return;
+    }
+
+    const cleanLabel = label.trim();
+
+    // Check duplicate label
+    const existing = await pool.query('SELECT id FROM sizes WHERE LOWER(label) = LOWER($1)', [cleanLabel]);
+    if (existing.rows.length > 0) {
+      res.status(409).json({ error: `Size "${cleanLabel}" already exists` });
+      return;
+    }
+
+    const sizeId = `size_${cleanLabel.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now().toString().slice(-4)}`;
+    const parsedOrder = parseInt(display_order, 10) || 0;
+
+    const validTypes = ['numeric', 'alphabetic', 'custom'];
+    const finalType = validTypes.includes(size_type) ? size_type : 'custom';
+
+    const insertRes = await pool.query(
+      `INSERT INTO sizes (id, label, size_type, display_order, is_active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+       RETURNING *`,
+      [sizeId, cleanLabel, finalType, parsedOrder, Boolean(is_active)]
+    );
+
+    res.status(201).json({ size: insertRes.rows[0], message: 'Size created successfully' });
+  } catch (error: any) {
+    console.error('Admin size create error:', error);
+    res.status(500).json({ error: error.message || 'Failed to create size' });
+  }
+});
+
+// PUT /admin/sizes/:id
+router.put('/sizes/:id', adminAuth, async (req: Request, res: Response) => {
+  const client = await pool.connect();
+  try {
+    const sizeId = String(req.params.id);
+    const { label, size_type, display_order, is_active } = req.body;
+
+    if (!label || typeof label !== 'string' || !label.trim()) {
+      res.status(400).json({ error: 'Size label is required' });
+      return;
+    }
+
+    const cleanLabel = label.trim();
+
+    await client.query('BEGIN');
+
+    const sizeRes = await client.query('SELECT * FROM sizes WHERE id = $1', [sizeId]);
+    if (sizeRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Size not found' });
+      return;
+    }
+
+    const currentSize = sizeRes.rows[0];
+
+    // Conflict check for label
+    const conflict = await client.query('SELECT id FROM sizes WHERE LOWER(label) = LOWER($1) AND id != $2', [
+      cleanLabel,
+      sizeId,
+    ]);
+    if (conflict.rows.length > 0) {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: `Another size with label "${cleanLabel}" already exists` });
+      return;
+    }
+
+    // If label changed, synchronize referencing product_variants to preserve variant references
+    if (currentSize.label !== cleanLabel) {
+      await client.query(
+        'UPDATE product_variants SET size = $1, title = $2 WHERE size = $3',
+        [cleanLabel, `Size ${cleanLabel}`, currentSize.label]
+      );
+    }
+
+    const updateRes = await client.query(
+      `UPDATE sizes
+       SET label = $1,
+           size_type = COALESCE($2::character varying, size_type),
+           display_order = COALESCE($3::integer, display_order),
+           is_active = COALESCE($4::boolean, is_active),
+           updated_at = NOW()
+       WHERE id = $5
+       RETURNING *`,
+      [
+        cleanLabel,
+        size_type !== undefined ? size_type : null,
+        display_order !== undefined ? parseInt(display_order, 10) : null,
+        is_active !== undefined ? Boolean(is_active) : null,
+        sizeId,
+      ]
+    );
+
+    await client.query('COMMIT');
+
+    res.json({ size: updateRes.rows[0], message: 'Size updated successfully' });
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    console.error('Admin size update error:', error);
+    res.status(500).json({ error: error.message || 'Failed to update size' });
+  } finally {
+    client.release();
+  }
+});
+
+// DELETE /admin/sizes/:id (Safe Deletion: Prevents deleting sizes used in active product variants)
+router.delete('/sizes/:id', adminAuth, async (req: Request, res: Response) => {
+  try {
+    const sizeId = String(req.params.id);
+    const sizeRes = await pool.query('SELECT * FROM sizes WHERE id = $1', [sizeId]);
+
+    if (sizeRes.rows.length === 0) {
+      res.status(404).json({ error: 'Size not found' });
+      return;
+    }
+
+    const size = sizeRes.rows[0];
+
+    // Check if referenced in product_variants
+    const variantCountRes = await pool.query(
+      'SELECT COUNT(*)::integer as count FROM product_variants WHERE size = $1',
+      [size.label]
+    );
+    const variantCount = variantCountRes.rows[0].count;
+
+    if (variantCount > 0) {
+      res.status(400).json({
+        error: `Cannot delete size "${size.label}" because it is currently assigned to ${variantCount} product variant(s). Deactivate the size instead or reassign the variants.`,
+        variant_count: variantCount,
+      });
+      return;
+    }
+
+    await pool.query('DELETE FROM sizes WHERE id = $1', [sizeId]);
+    res.json({ success: true, message: `Size "${size.label}" deleted successfully` });
+  } catch (error: any) {
+    console.error('Admin size delete error:', error);
+    res.status(500).json({ error: 'Failed to delete size' });
+  }
+});
+
+// PATCH /admin/sizes/:id/status (Deactivate or Activate)
+router.patch('/sizes/:id/status', adminAuth, async (req: Request, res: Response) => {
+  try {
+    const sizeId = String(req.params.id);
+    const { is_active } = req.body;
+
+    if (is_active === undefined) {
+      res.status(400).json({ error: 'is_active boolean required' });
+      return;
+    }
+
+    const result = await pool.query(
+      'UPDATE sizes SET is_active = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
+      [Boolean(is_active), sizeId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ error: 'Size not found' });
+      return;
+    }
+
+    res.json({ size: result.rows[0], message: `Size ${is_active ? 'activated' : 'deactivated'} successfully` });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Failed to update size status' });
   }
 });
 

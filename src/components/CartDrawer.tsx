@@ -278,7 +278,7 @@ export default function CartDrawer() {
               Proceed to Bespoke Checkout
             </button>
             <p style={{ fontSize: "10px", color: "var(--color-muted)", textAlign: "center" }}>
-              Secure Atelier Checkout · Razorpay Payment Gateway (Test Mode)
+              Atelier Concierge Reservation · Complimentary Alteration Consultation
             </p>
           </div>
         )}
