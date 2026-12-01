@@ -9,6 +9,7 @@ import "./Home.css"
 export default function Home() {
   const {
     products,
+    categories,
     catalogLoading,
     catalogError,
     refetchCatalog,
@@ -17,6 +18,8 @@ export default function Home() {
     setActiveCategory,
     wishlist,
     toggleWishlist,
+    cmsHomepage,
+    isPreviewMode,
   } = useApp()
 
   // Track if hero elements should be revealed
@@ -95,95 +98,210 @@ export default function Home() {
     if (el) el.scrollIntoView({ behavior: "smooth" })
   }
 
+  // Dynamic CMS Homepage configurations
+  const hero = cmsHomepage?.hero || {}
+  const heroMediaUrl = hero.media_url || "/assets/campaign-hero-palace.jpg"
+  const heroEyebrow = hero.eyebrow || "CONTEMPORARY OCCASIONWEAR ROOTED IN HERITAGE"
+  const heroTitle = hero.title || "IVORY, WITH AUTHORITY."
+  const heroSubtitle = hero.subtitle || "Occasionwear for life's most significant celebrations."
+  const heroCtaText = hero.cta_text || "Explore The Collection"
+  const heroCtaLink = hero.cta_link || "#collection-section"
+  const heroSecText = hero.secondary_cta_text || "The Bridal Dossier →"
+  const heroSecLink = hero.secondary_cta_link || "Indian Wear"
+  const heroAlign = hero.text_align || "center"
+  const heroOpacity = hero.overlay_opacity !== undefined ? hero.overlay_opacity : 0.65
+
+  const orderedSections = useMemo(() => {
+    const defaultList = [
+      { id: "hero_banner", enabled: true, display_order: 2 },
+      { id: "category_circles", enabled: true, display_order: 3 },
+      { id: "new_arrivals", enabled: true, display_order: 4 },
+      { id: "shop_by_occasion", enabled: true, display_order: 5 },
+      { id: "collection_catalog", enabled: true, display_order: 6 },
+      { id: "bodhx_assistant", enabled: true, display_order: 7 },
+    ]
+    const list = Array.isArray(cmsHomepage?.sections) && cmsHomepage.sections.length > 0
+      ? [...cmsHomepage.sections]
+      : defaultList
+    return list
+      .filter((s: any) => s.id !== "curtain_reveal")
+      .sort((a: any, b: any) => (a.display_order || 0) - (b.display_order || 0))
+  }, [cmsHomepage?.sections])
+
+  const isCurtainEnabled = cmsHomepage?.sections?.find((s: any) => s.id === "curtain_reveal")?.enabled !== false
+
+  useEffect(() => {
+    if (!isCurtainEnabled) {
+      setHeroRevealed(true)
+    }
+  }, [isCurtainEnabled])
+
   return (
     <div className="waak-home">
       {/* 0. CINEMATIC VELVET CURTAIN REVEAL OVERLAY */}
-      <CurtainReveal onComplete={() => setHeroRevealed(true)} />
+      {isPreviewMode && (
+        <div style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 9999,
+          backgroundColor: "#1f070b",
+          borderBottom: "1.5px solid #c5a265",
+          color: "#dfc28d",
+          padding: "8px 16px",
+          textAlign: "center",
+          fontSize: "12px",
+          fontFamily: "var(--font-serif)",
+          letterSpacing: "0.08em",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          gap: "10px",
+        }}>
+          <span>✦ LIVE DRAFT PREVIEW MODE — You are viewing unpublished CMS drafts.</span>
+          <button
+            onClick={() => window.close()}
+            style={{
+              background: "transparent",
+              border: "1px solid rgba(197, 162, 101, 0.4)",
+              color: "#f4efe6",
+              padding: "2px 8px",
+              fontSize: "10px",
+              cursor: "pointer",
+              borderRadius: "2px",
+            }}
+          >
+            Close Preview
+          </button>
+        </div>
+      )}
+      {isCurtainEnabled && <CurtainReveal onComplete={() => setHeroRevealed(true)} />}
 
       {/* 1. HERO CAMPAIGN SECTION */}
-      <section className={`waak-hero ${heroRevealed ? "revealed" : ""}`}>
-        {/* Cinematic Backdrop Image & Heritage Atmosphere */}
-        <div className="hero-backdrop-container">
-          <img
-            src="/assets/campaign-hero-palace.jpg"
-            alt="WAAK Royal Ivory Sherwani Campaign on Heritage Palace Terrace"
-            className="hero-campaign-img"
-          />
-          {/* Depth & Contrast Gradients */}
-          <div className="hero-gradient-overlay" />
-          <div className="hero-vignette-overlay" />
-        </div>
-
-        {/* Editorial Storytelling Content */}
-        <div className="hero-content-box">
-          <div className="hero-eyebrow-wrap">
-            <svg className="hero-ornament-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <circle cx="12" cy="12" r="2" fill="currentColor" />
-              <path d="M12 2C12 7 9 10 9 12C9 14 12 17 12 22C12 17 15 14 15 12C15 10 12 7 12 2Z" fill="currentColor" />
-              <path d="M2 12C7 12 10 9 12 9C14 9 17 12 22 12C17 12 14 15 12 15C10 15 7 12 2 12Z" fill="currentColor" />
-            </svg>
-            <span className="hero-eyebrow">CONTEMPORARY OCCASIONWEAR ROOTED IN HERITAGE</span>
+      {hero.is_visible !== false && (
+        <section key="hero_banner" className={`waak-hero ${heroRevealed ? "revealed" : ""}`}>
+          {/* Cinematic Backdrop Image & Heritage Atmosphere */}
+          <div className="hero-backdrop-container">
+            {hero.media_type === "video" ? (
+              <video src={heroMediaUrl} autoPlay loop muted playsInline className="hero-campaign-img" />
+            ) : (
+              <img
+                src={heroMediaUrl}
+                alt="WAAK Royal Occasionwear Campaign"
+                className="hero-campaign-img"
+              />
+            )}
+            {/* Depth & Contrast Gradients */}
+            <div className="hero-gradient-overlay" style={{ opacity: heroOpacity }} />
+            <div className="hero-vignette-overlay" />
           </div>
 
-          <h1 className="hero-title">IVORY, WITH AUTHORITY.</h1>
-
-          <p className="hero-subtitle">
-            Occasionwear for life's most significant celebrations.
-          </p>
-
-          <div className="hero-actions-group">
-            <button onClick={scrollToCollection} className="hero-cta" aria-label="Explore The Collection">
-              Explore The Collection
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M5 12h14M12 5l7 7-7 7" />
+          {/* Editorial Storytelling Content */}
+          <div className="hero-content-box" style={{ textAlign: heroAlign as any }}>
+            <div className="hero-eyebrow-wrap" style={{ justifyContent: heroAlign === "left" ? "flex-start" : heroAlign === "right" ? "flex-end" : "center" }}>
+              <svg className="hero-ornament-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <circle cx="12" cy="12" r="2" fill="currentColor" />
+                <path d="M12 2C12 7 9 10 9 12C9 14 12 17 12 22C12 17 15 14 15 12C15 10 12 7 12 2Z" fill="currentColor" />
+                <path d="M2 12C7 12 10 9 12 9C14 9 17 12 22 12C17 12 14 15 12 15C10 15 7 12 2 12Z" fill="currentColor" />
               </svg>
-            </button>
-            <button
-              onClick={() => {
-                setActiveCategory("Indian Wear")
-                scrollToCollection()
-              }}
-              className="hero-secondary-btn editorial-underline"
-              aria-label="View the bridal dossier"
-            >
-              The Bridal Dossier →
-            </button>
-          </div>
-        </div>
+              <span className="hero-eyebrow">{heroEyebrow}</span>
+            </div>
 
-        {/* Subtle Scroll Cue */}
-        <div
-          className="hero-scroll-cue"
-          onClick={scrollToCollection}
-          role="button"
-          tabIndex={0}
-          aria-label="Scroll to discover collection"
-        >
-          <span className="hero-scroll-cue-text">SCROLL TO DISCOVER</span>
-          <svg className="hero-scroll-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </div>
-      </section>
+            <h1 className="hero-title">{heroTitle}</h1>
+
+            <p className="hero-subtitle">
+              {heroSubtitle}
+            </p>
+
+            <div className="hero-actions-group" style={{ justifyContent: heroAlign === "left" ? "flex-start" : heroAlign === "right" ? "flex-end" : "center" }}>
+              <button
+                onClick={() => {
+                  if (heroCtaLink.startsWith("#")) {
+                    const el = document.getElementById(heroCtaLink.replace("#", ""))
+                    if (el) el.scrollIntoView({ behavior: "smooth" })
+                    else scrollToCollection()
+                  } else if (heroCtaLink.startsWith("/")) {
+                    navigateTo(heroCtaLink)
+                  } else {
+                    scrollToCollection()
+                  }
+                }}
+                className="hero-cta"
+                aria-label={heroCtaText}
+              >
+                {heroCtaText}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+              </button>
+              <button
+                onClick={() => {
+                  if (heroSecLink.startsWith("/")) {
+                    navigateTo(heroSecLink)
+                  } else {
+                    setActiveCategory(heroSecLink)
+                    scrollToCollection()
+                  }
+                }}
+                className="hero-secondary-btn editorial-underline"
+                aria-label={heroSecText}
+              >
+                {heroSecText}
+              </button>
+            </div>
+          </div>
+
+          {/* Subtle Scroll Cue */}
+          <div
+            className="hero-scroll-cue"
+            onClick={scrollToCollection}
+            role="button"
+            tabIndex={0}
+            aria-label="Scroll to discover collection"
+          >
+            <span className="hero-scroll-cue-text">SCROLL TO DISCOVER</span>
+            <svg className="hero-scroll-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </div>
+        </section>
+      )}
 
       {/* 2. REFINED CATEGORY NAVIGATION CIRCLES */}
       <section className="category-nav-section">
         <div className="category-scroll-container">
-          {CATEGORIES.map((cat, idx) => {
-            const isActive = activeCategory.toLowerCase() === cat.name.toLowerCase() || (cat.name === "All" && activeCategory === "All")
+          <button
+            key="all-categories-pill"
+            onClick={() => {
+              setActiveCategory("All")
+              scrollToCollection()
+            }}
+            className={`category-pill-button ${activeCategory.toLowerCase() === "all" ? "active" : ""}`}
+            style={{ animationDelay: "0.05s" }}
+          >
+            <div className={`category-circle-wrapper ${activeCategory.toLowerCase() === "all" ? "gold-active-ring" : ""}`}>
+              <img
+                src="/assets/categories/all-circle.png"
+                alt="All Collections"
+                className="category-circle-img"
+              />
+            </div>
+            <span className="category-pill-label">All</span>
+          </button>
+          {categories && categories.filter((c) => c.name.toLowerCase() !== "all").map((cat, idx) => {
+            const isActive = activeCategory.toLowerCase() === cat.name.toLowerCase()
             return (
               <button
-                key={cat.id}
+                key={cat.id || cat.slug || cat.name}
                 onClick={() => {
-                  setActiveCategory(cat.name === "All" ? "All" : cat.name)
+                  setActiveCategory(cat.name)
                   scrollToCollection()
                 }}
                 className={`category-pill-button ${isActive ? "active" : ""}`}
-                style={{ animationDelay: `${0.05 * (idx + 1)}s` }}
+                style={{ animationDelay: `${0.05 * (idx + 2)}s` }}
               >
                 <div className={`category-circle-wrapper ${isActive ? "gold-active-ring" : ""}`}>
                   <img
-                    src={cat.image}
+                    src={cat.image || "/assets/categories/indian-wear.png"}
                     alt={cat.name}
                     className="category-circle-img"
                   />
@@ -251,7 +369,7 @@ export default function Home() {
                   </div>
                   <div className="new-arrival-info">
                     <h3 className="new-arrival-title">{prod.name}</h3>
-                    <p className="new-arrival-price">Rs. {prod.price.toLocaleString("en-IN")}</p>
+                    <p className="new-arrival-price">₹{prod.price.toLocaleString("en-IN")}</p>
                   </div>
                 </div>
               )
@@ -384,11 +502,11 @@ export default function Home() {
                 aria-label="Filter by Category"
               >
                 <option value="All">All Categories</option>
-                <option value="Kurta Sets">Kurta Sets</option>
-                <option value="Indian Wear">Indian Wear</option>
-                <option value="Indo Western & Jodhpuri">Indo Western & Jodhpuri</option>
-                <option value="Suits & Blazers">Suits & Blazers</option>
-                <option value="Waistcoats">Waistcoats</option>
+                {categories && categories.filter((c) => c.name.toLowerCase() !== "all").map((cat) => (
+                  <option key={cat.id || cat.slug || cat.name} value={cat.name}>
+                    {cat.name}
+                  </option>
+                ))}
                 <option value="Best Seller">Best Sellers</option>
               </select>
 

@@ -126,29 +126,23 @@ router.post('/:id/line-items', optionalCustomerAuth, async (req: Request, res: R
       return;
     }
 
-    const validSizes = ['36', '38', '40', '42', '44'];
-    if (!validSizes.includes(String(size))) {
-      res.status(400).json({ error: `Invalid size '${size}'. Valid occasionwear sizes are 36, 38, 40, 42, 44.` });
-      return;
-    }
-
     const parsedQty = parseInt(quantity, 10);
     if (isNaN(parsedQty) || parsedQty <= 0 || parsedQty > 10) {
       res.status(400).json({ error: 'Quantity must be between 1 and 10 pieces per garment.' });
       return;
     }
 
-    // Verify product and variant
+    // Verify product and variant dynamically
     const variantRes = await pool.query(
       `SELECT v.*, p.price as product_price
        FROM product_variants v
        JOIN products p ON p.id = v.product_id
        WHERE v.product_id = $1 AND v.size = $2`,
-      [product_id, size.toString()]
+      [product_id, size.toString().trim()]
     );
 
     if (variantRes.rows.length === 0) {
-      res.status(404).json({ error: `Variant for size ${size} not found` });
+      res.status(404).json({ error: `Variant for size ${size} not found on this garment` });
       return;
     }
 

@@ -115,6 +115,20 @@ export const api = {
     },
   },
 
+  // Dynamic Categories (Gate 5.3)
+  categories: {
+    async list() {
+      return request<{ categories: any[]; count: number }>('/store/categories');
+    },
+  },
+
+  // Dynamic Sizes (Gate 5.3)
+  sizes: {
+    async list() {
+      return request<{ sizes: any[]; count: number }>('/store/sizes');
+    },
+  },
+
   // Cart
   cart: {
     async createCart() {
@@ -266,6 +280,25 @@ export const api = {
         api_base: string;
         courier_masking: string;
       }>('/store/shipping/status');
+    },
+  },
+
+  // Content Management System (CMS)
+  cms: {
+    async getHomepage(previewToken?: string) {
+      if (previewToken) {
+        return request<any>(`/store/cms/preview?token=${encodeURIComponent(previewToken)}`);
+      }
+      return request<{ homepage: any }>('/store/cms/homepage');
+    },
+    async getSettings() {
+      return request<{ settings: any }>('/store/cms/settings');
+    },
+    async getPage(slug: string) {
+      return request<{ page: any }>(`/store/cms/pages/${encodeURIComponent(slug)}`);
+    },
+    async getPreview(token: string) {
+      return request<any>(`/store/cms/preview?token=${encodeURIComponent(token)}`);
     },
   },
 };

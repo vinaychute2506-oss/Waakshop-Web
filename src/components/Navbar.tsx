@@ -3,10 +3,15 @@ import { useApp } from "../context/AppContext"
 import "./Navbar.css"
 
 export default function Navbar() {
-  const { navigateTo, currentRoute, cartCount, wishlistCount, setIsCartOpen, setIsWishlistOpen, setActiveCategory } = useApp()
+  const { navigateTo, currentRoute, cartCount, wishlistCount, setIsCartOpen, setIsWishlistOpen, setActiveCategory, categories, cmsSettings } = useApp()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [collectionsMenuOpen, setCollectionsMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
+
+  const navCategories = (categories || []).filter((c) => c.name.toLowerCase() !== "all")
+  const primaryCategories = navCategories.length > 3 ? navCategories.slice(0, 2) : navCategories
+  const overflowCategories = navCategories.length > 3 ? navCategories.slice(2) : []
 
   // Track header scroll state for sticky elevation
   useEffect(() => {
@@ -22,6 +27,7 @@ export default function Navbar() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setAccountMenuOpen(false)
+        setCollectionsMenuOpen(false)
         setMobileMenuOpen(false)
       }
     }
@@ -44,9 +50,17 @@ export default function Navbar() {
   return (
     <>
       {/* Top Announcement Bar */}
-      <div className="navbar-announcement">
-        Complimentary Alteration Consultation at the Atelier | Pan-India Delivery | Crafted in India
-      </div>
+      {cmsSettings?.announcement_enabled !== false && (
+        <div className="navbar-announcement">
+          {cmsSettings?.announcement_link ? (
+            <a href={cmsSettings.announcement_link} style={{ color: "inherit", textDecoration: "none" }}>
+              {cmsSettings?.announcement_bar || "Complimentary Alteration Consultation at the Atelier | Pan-India Delivery | Crafted in India"}
+            </a>
+          ) : (
+            cmsSettings?.announcement_bar || "Complimentary Alteration Consultation at the Atelier | Pan-India Delivery | Crafted in India"
+          )}
+        </div>
+      )}
 
       {/* Main Header */}
       <header className={`navbar-header ${isScrolled ? "scrolled" : ""}`}>
@@ -69,36 +83,48 @@ export default function Navbar() {
             </button>
 
             <nav className="navbar-desktop-nav" aria-label="Main Navigation">
-              <button
-                onClick={() => handleCategoryNav("Kurta Sets")}
-                className="navbar-link"
-              >
-                Kurta Sets
-              </button>
-              <button
-                onClick={() => handleCategoryNav("Indian Wear")}
-                className="navbar-link"
-              >
-                Indian Wear
-              </button>
-              <button
-                onClick={() => handleCategoryNav("Indo Western & Jodhpuri")}
-                className="navbar-link"
-              >
-                Indo Western
-              </button>
-              <button
-                onClick={() => handleCategoryNav("Suits & Blazers")}
-                className="navbar-link"
-              >
-                Suits & Blazers
-              </button>
-              <button
-                onClick={() => handleCategoryNav("Waistcoats")}
-                className="navbar-link"
-              >
-                Waistcoats
-              </button>
+              {primaryCategories.map((cat) => (
+                <button
+                  key={cat.id || cat.slug || cat.name}
+                  onClick={() => {
+                    setCollectionsMenuOpen(false)
+                    handleCategoryNav(cat.name)
+                  }}
+                  className="navbar-link"
+                >
+                  {cat.name}
+                </button>
+              ))}
+              {overflowCategories.length > 0 && (
+                <div style={{ position: "relative" }}>
+                  <button
+                    type="button"
+                    onClick={() => setCollectionsMenuOpen((prev) => !prev)}
+                    aria-expanded={collectionsMenuOpen}
+                    aria-haspopup="menu"
+                    className="navbar-link navbar-more-btn"
+                  >
+                    Collections ▾
+                  </button>
+                  {collectionsMenuOpen && (
+                    <div className="navbar-collections-dropdown" role="menu">
+                      {overflowCategories.map((cat) => (
+                        <button
+                          key={cat.id || cat.slug || cat.name}
+                          role="menuitem"
+                          onClick={() => {
+                            setCollectionsMenuOpen(false)
+                            handleCategoryNav(cat.name)
+                          }}
+                          className="navbar-dropdown-item"
+                        >
+                          {cat.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </nav>
           </div>
 
@@ -257,36 +283,15 @@ export default function Navbar() {
             gap: "16px",
             animation: "mobileMenuSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1)"
           }}>
-            <button
-              onClick={() => handleCategoryNav("Kurta Sets")}
-              style={{ textAlign: "left", fontSize: "14px", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase" }}
-            >
-              Kurta Sets
-            </button>
-            <button
-              onClick={() => handleCategoryNav("Indian Wear")}
-              style={{ textAlign: "left", fontSize: "14px", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase" }}
-            >
-              Indian Wear
-            </button>
-            <button
-              onClick={() => handleCategoryNav("Indo Western & Jodhpuri")}
-              style={{ textAlign: "left", fontSize: "14px", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase" }}
-            >
-              Indo Western & Jodhpuri
-            </button>
-            <button
-              onClick={() => handleCategoryNav("Suits & Blazers")}
-              style={{ textAlign: "left", fontSize: "14px", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase" }}
-            >
-              Suits & Blazers
-            </button>
-            <button
-              onClick={() => handleCategoryNav("Waistcoats")}
-              style={{ textAlign: "left", fontSize: "14px", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase" }}
-            >
-              Waistcoats
-            </button>
+            {categories && categories.filter((c) => c.name.toLowerCase() !== "all").map((cat) => (
+              <button
+                key={cat.id || cat.slug || cat.name}
+                onClick={() => handleCategoryNav(cat.name)}
+                style={{ textAlign: "left", fontSize: "14px", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase" }}
+              >
+                {cat.name}
+              </button>
+            ))}
             <div style={{ height: "1px", backgroundColor: "var(--color-border)", margin: "8px 0" }} />
             <button
               onClick={() => {

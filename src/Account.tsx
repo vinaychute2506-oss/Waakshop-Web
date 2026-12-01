@@ -118,12 +118,6 @@ export default function Account() {
     }
   }
 
-  const fillDemoCredentials = () => {
-    setEmail("client@waak.in")
-    setPassword("waakClient2026!")
-    setFormError("")
-  }
-
   return (
     <div style={{
       maxWidth: "680px",
@@ -497,7 +491,7 @@ export default function Account() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="client@waak.in"
+                  placeholder="name@example.com"
                   required
                   style={{
                     width: "100%",
@@ -571,24 +565,6 @@ export default function Account() {
                 {loading ? "Authenticating..." : (isRegister ? "Create Account" : "Sign In")}
               </button>
             </form>
-
-            <div style={{ display: "flex", justifyContent: "center", marginTop: "16px" }}>
-              <button
-                type="button"
-                onClick={fillDemoCredentials}
-                style={{
-                  fontSize: "11px",
-                  color: "var(--color-gold-dark)",
-                  background: "none",
-                  border: "1px dashed var(--color-gold)",
-                  padding: "6px 12px",
-                  borderRadius: "4px",
-                  cursor: "pointer"
-                }}
-              >
-                Auto-fill Seeded Client Account (client@waak.in)
-              </button>
-            </div>
 
             <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid var(--color-border)", textAlign: "center" }}>
               <button

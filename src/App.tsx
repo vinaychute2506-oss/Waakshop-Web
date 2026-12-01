@@ -98,17 +98,21 @@ function MainContent() {
         {currentRoute === "/account" && <Account />}
         {currentRoute === "/product" && <ProductDetail />}
         {currentRoute === "/" && <Home />}
-        {[
-          "/privacy-policy",
-          "/terms-of-service",
-          "/terms-and-conditions",
-          "/shipping-policy",
-          "/shipping-and-delivery",
-          "/returns-and-exchanges",
-          "/care-and-preservation",
-          "/contact",
-          "/contact-us",
-        ].includes(currentRoute) && <PolicyView route={currentRoute} />}
+        {(
+          [
+            "/about-us",
+            "/about",
+            "/privacy-policy",
+            "/terms-of-service",
+            "/terms-and-conditions",
+            "/shipping-policy",
+            "/shipping-and-delivery",
+            "/returns-and-exchanges",
+            "/care-and-preservation",
+            "/contact",
+            "/contact-us",
+          ].includes(currentRoute) || currentRoute.startsWith("/pages/")
+        ) && <PolicyView route={currentRoute} />}
       </main>
 
       <Footer />

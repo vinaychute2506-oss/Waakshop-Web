@@ -212,8 +212,8 @@ input, select, textarea {
 /* Back to Top Floating Button */
 .back-to-top-btn {
   position: fixed;
-  bottom: 28px;
-  left: 28px;
+  bottom: 96px;
+  right: 24px;
   width: 42px;
   height: 42px;
   border-radius: 50%;

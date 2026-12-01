@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import path from 'path';
+import fs from 'fs';
 import { config } from './config';
 import { initDatabase, pool } from './db';
 
@@ -12,6 +14,10 @@ import orderRoutes from './routes/orders';
 import wishlistRoutes from './routes/wishlist';
 import newsletterRoutes from './routes/newsletter';
 import shippingRoutes from './routes/shipping';
+import categoryRoutes from './routes/categories';
+import sizeRoutes from './routes/sizes';
+import bulkRoutes from './routes/bulk';
+import { storeCmsRouter, adminCmsRouter } from './routes/cms';
 import adminRoutes from './routes/admin';
 import { adminDashboardHtml } from './admin/adminHtml';
 import { resetRateLimits } from './middleware/rateLimiter';
@@ -30,16 +36,33 @@ app.use((_req, res, next) => {
   next();
 });
 
+// Serve Public Assets (Images, category covers, logos)
+const publicAssetsPath = path.resolve(__dirname, '../../public/assets');
+if (fs.existsSync(publicAssetsPath)) {
+  app.use('/assets', express.static(publicAssetsPath));
+} else {
+  const localAssets = path.resolve(process.cwd(), 'public/assets');
+  if (fs.existsSync(localAssets)) {
+    app.use('/assets', express.static(localAssets));
+  }
+}
+
 // CORS Configuration with Environment-Specific Origins
 app.use(
   cors({
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
       if (!origin) return callback(null, true);
-      if (config.corsOrigins.includes(origin) || config.corsOrigins.includes('*')) {
+      const normalizedOrigin = origin.replace(/\/+$/, '');
+      if (config.corsOrigins.includes(normalizedOrigin) || config.corsOrigins.includes('*')) {
         return callback(null, true);
       }
-      return callback(new Error(`CORS blocked for origin: ${origin}`));
+      // Allow Vercel preview environments: https://waakshop-web-*.vercel.app
+      if (/^https:\/\/waakshop-web(-[a-z0-9-]+)?\.vercel\.app$/i.test(normalizedOrigin)) {
+        return callback(null, true);
+      }
+      console.warn(`[CORS] Blocked request from unauthorized origin: ${normalizedOrigin}`);
+      return callback(null, false);
     },
     credentials: true,
   })
@@ -131,6 +154,14 @@ app.get('/health', async (_req, res) => {
 });
 
 // Admin Dashboard UI (Luxury atelier operations console)
+const adminAssetsDist = path.resolve(__dirname, 'admin/assets');
+const adminAssetsSrc = path.resolve(process.cwd(), 'src/admin/assets');
+if (fs.existsSync(adminAssetsDist)) {
+  app.use('/admin/assets', express.static(adminAssetsDist));
+} else if (fs.existsSync(adminAssetsSrc)) {
+  app.use('/admin/assets', express.static(adminAssetsSrc));
+}
+
 app.get('/admin', (_req, res) => {
   res.setHeader('Content-Type', 'text/html');
   res.send(adminDashboardHtml);
@@ -154,14 +185,26 @@ app.use('/store/wishlist', wishlistRoutes);
 app.use('/store/newsletter', newsletterRoutes);
 app.use('/store/shipping', shippingRoutes);
 app.use('/api/shipping', shippingRoutes);
+app.use('/store/categories', categoryRoutes);
+app.use('/api/categories', categoryRoutes);
+app.use('/store/sizes', sizeRoutes);
+app.use('/api/sizes', sizeRoutes);
+app.use('/admin/bulk', bulkRoutes);
+app.use('/api/admin/bulk', bulkRoutes);
+app.use('/store/cms', storeCmsRouter);
+app.use('/api/store/cms', storeCmsRouter);
+app.use('/admin/cms', adminCmsRouter);
+app.use('/api/admin/cms', adminCmsRouter);
 app.use('/admin', adminRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Global Error Handler (Sanitizes error details in production/staging)
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('Unhandled server error:', err.message || err);
+  const statusCode = err.status || err.statusCode || 500;
+  console.error(`Unhandled server error [HTTP ${statusCode}]:`, err.message || err);
   const isProd = config.nodeEnv === 'production' || config.nodeEnv === 'staging';
-  res.status(500).json({
-    error: isProd ? 'Internal server error occurred in Atelier service' : err.message || 'Internal server error',
+  res.status(statusCode).json({
+    error: isProd && statusCode === 500 ? 'Internal server error occurred in Atelier service' : err.message || 'Internal server error',
   });
 });
 

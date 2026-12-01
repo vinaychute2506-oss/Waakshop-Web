@@ -146,16 +146,27 @@ export default function AiAssistantSection() {
           Discover occasionwear, explore product details and get assistance finding the right outfit with our AI-powered shopping assistant.
         </p>
 
-        {/* 6 Capabilities Grid */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '20px',
-            textAlign: 'left',
-            marginBottom: '44px',
-          }}
-        >
+        {/* 6 Capabilities Grid (3-column balanced desktop layout) */}
+        <style>{`
+          .bodhx-capabilities-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 20px;
+            text-align: left;
+            margin-bottom: 44px;
+          }
+          @media (max-width: 960px) {
+            .bodhx-capabilities-grid {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+          }
+          @media (max-width: 600px) {
+            .bodhx-capabilities-grid {
+              grid-template-columns: 1fr;
+            }
+          }
+        `}</style>
+        <div className="bodhx-capabilities-grid">
           {capabilities.map((cap, idx) => (
             <div
               key={idx}
@@ -245,7 +256,7 @@ export default function AiAssistantSection() {
             margin: '28px auto 0',
           }}
         >
-          Curated guidance powered by BodhX AI. Sizing recommendations are advisory. Secure transactions, verified inventory reservation, and payment processing are fulfilled through WAAK’s verified staging checkout.
+          Curated guidance powered by BodhX AI. Sizing recommendations are advisory. For bespoke appointments and personalized styling, connect with our Delhi Atelier Concierge.
         </p>
       </div>
 
@@ -304,7 +315,7 @@ export default function AiAssistantSection() {
                 marginBottom: '12px',
               }}
             >
-              AI Assistant Staging Preview
+              BodhX AI Concierge
             </h3>
             <p
               style={{
@@ -316,7 +327,7 @@ export default function AiAssistantSection() {
             >
               {isWidgetEnabled && hasToken
                 ? "The BodhX AI chat bubble is active in the bottom right corner of your screen. Click the bubble to start a conversation!"
-                : "The BodhX chat widget integration is configured in staging mode awaiting client token regeneration and business approval. For immediate assistance, connect with our human concierge."}
+                : "Our interactive AI chat concierge is currently being finalized. For immediate bespoke styling, sizing, and fabric guidance, please connect with our Atelier Concierge at atelier@waak.in."}
             </p>
             <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
               <button

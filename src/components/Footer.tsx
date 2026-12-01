@@ -3,7 +3,7 @@ import { useApp } from "../context/AppContext"
 import { api } from "../services/api"
 
 export default function Footer() {
-  const { navigateTo, setActiveCategory } = useApp()
+  const { navigateTo, setActiveCategory, cmsSettings } = useApp()
   const [emailInput, setEmailInput] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<{
@@ -108,8 +108,8 @@ export default function Footer() {
               ENGLISH CHANNEL COMPANY · DELHI
             </div>
             <div style={{ fontSize: "11px", color: "rgba(244, 239, 230, 0.6)", lineHeight: "1.6" }}>
-              37, Furniture Market, Gandhi Nagar, Delhi – 110033<br />
-              GSTIN: 07AAGFE4560K1ZA
+              {cmsSettings?.physical_address || "37, Furniture Market, Gandhi Nagar, Delhi – 110033"}<br />
+              GSTIN: {cmsSettings?.gstin || "07AAGFE4560K1ZA"}
             </div>
           </div>
 
@@ -383,7 +383,7 @@ export default function Footer() {
           }}
         >
           <div>
-            © 2026 WAAK OCCASIONWEAR (English Channel Company). All rights reserved. · GSTIN: 07AAGFE4560K1ZA
+            {cmsSettings?.copyright_text || "© 2026 WAAK OCCASIONWEAR (English Channel Company). All rights reserved."} · GSTIN: {cmsSettings?.gstin || "07AAGFE4560K1ZA"}
           </div>
           <div
             style={{
@@ -392,6 +392,13 @@ export default function Footer() {
               gap: "20px",
             }}
           >
+            <button
+              onClick={() => navigateTo("/about-us")}
+              className="editorial-underline"
+              style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, fontSize: "12px" }}
+            >
+              The Atelier
+            </button>
             <button
               onClick={() => navigateTo("/privacy-policy")}
               className="editorial-underline"
